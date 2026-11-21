@@ -104,7 +104,7 @@
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-let P = null, pid = null, cur = null, last = null, settings = {}, autoPlay = true, busy = false, pending = false;
+let P = null, pid = null, cur = null, last = null, settings = {}, busy = false;
 let SENSE = null, autoFitOn = true, fitNote = '';
 let fits = []; // auto-fit for each swear (with estimated lengths) for the list
 let refitWord = false; // the auto-fit keeps the typed word ("Fit this word")
@@ -239,7 +239,9 @@ async function exportVideo() {
     P.swears.forEach((_, i) => (edits[i] = settingsFor(i)));
     const r = await api('/api/export', { id: pid, edits });
     const name = r.video ? 'final.mp4' : 'final.wav';
-    st.innerHTML = `Done in ${((performance.now() - t) / 1000).toFixed(0)} s: <code>media/${pid}/${name}</code> <button id="b-reveal" style="padding:3px 8px">Show in Finder</button>`;
+    const bad = r.swears.filter((x) => x.ok === false);
+    st.innerHTML = `Done in ${((performance.now() - t) / 1000).toFixed(0)} s: <code>media/${pid}/${name}</code> <button id="b-reveal" style="padding:3px 8px">Show in Finder</button>`
+      + (bad.length ? ` <b style="color:var(--warn)">⚠ still heard a swear at ${bad.map((x) => fmt(x.start)).join(', ')}</b>` : ' · checked: no swears heard ✓');
     $('#b-reveal').onclick = () => api('/api/reveal', { id: pid, name });
   } catch (e) {
     st.textContent = 'Export failed: ' + e.message;
@@ -297,11 +299,10 @@ function render() {
       <button id="b-sub" ${last ? '' : 'disabled'}>▶ Substitute</button>
       <button id="b-word" ${last ? '' : 'disabled'}>▶ Word only</button>
       <button id="b-sent" ${last && last.hasSentence ? '' : 'disabled'} style="${settings.engine === 'index' ? '' : 'display:none'}">▶ IndexTTS2 sentence</button>
-      <button id="b-gen" class="primary">Regenerate</button>
-      <label><input type="checkbox" id="autoplay" ${autoPlay ? 'checked' : ''}> regenerate &amp; play when I let go of a dial</label>
+      <button id="b-gen" class="primary" ${busy ? 'disabled' : ''}>Generate</button>
       <button id="b-save" ${sw.speaker == null ? 'disabled' : ''}>Save for speaker ${sw.speaker == null ? '' : sw.speaker + 1}</button>
     </div>
-    <div id="status" class="status">${last ? infoText(last) : 'Drag the dials: the timeline shows what will happen. Let go to hear it.'}</div>
+    <div id="status" class="status">${last ? infoText(last) : 'Set it up (the timeline shows what will happen), then press Generate to hear it.'}</div>
 
     <details><summary>More: voice, pitch, tone, loudness, quality</summary>${moreHtml(voice ? voice.pieces : [])}</details>`;
   bind();
@@ -363,7 +364,8 @@ function updatePreview() {
 function bind() {
   const sw = P.swears[cur];
   const pieces = (P.voices[sw.speaker] || {}).pieces || [];
-  const changed = () => { if (autoPlay) regenerate(); };
+  // Nothing is made until Generate is pressed.
+  const changed = () => { if (!busy) setStatus('Changed: press Generate to hear it.'); };
   const manual = () => { settings.auto = false; };
   $('#say').oninput = (e) => { manual(); settings.say = e.target.value; $('#title-say').textContent = `“${settings.say}”`; updatePreview(); };
   $('#say').onchange = changed;
@@ -385,7 +387,6 @@ function bind() {
     $('#speed').value = settings.speed;
     updatePreview(); changed();
   };
-  $('#autoplay').onchange = (e) => (autoPlay = e.target.checked);
   $('#engine').onclick = (e) => {
     const b = e.target.closest('[data-engine]'); if (!b || settings.engine === b.dataset.engine) return;
     settings.engine = b.dataset.engine; last = null;
@@ -399,8 +400,8 @@ function bind() {
   $('#place-reset').onclick = () => { manual(); settings.place = null; updatePreview(); changed(); };
   $('#b-sent').onclick = () => playRendered('sentence');
   $('#autofit').onchange = (e) => (autoFitOn = e.target.checked);
-  $('#b-fit').onclick = () => { refitWord = false; applyFit(autoFit(cur, settings)); render(); regenerate(); };
-  $('#b-fit-word').onclick = () => { refitWord = true; const f = autoFit(cur, settings, settings.say); applyFit(f); render(); regenerate(); };
+  $('#b-fit').onclick = () => { refitWord = false; applyFit(autoFit(cur, settings)); render(); changed(); };
+  $('#b-fit-word').onclick = () => { refitWord = true; const f = autoFit(cur, settings, settings.say); applyFit(f); render(); changed(); };
   // Drag the green box (time given to the word) to move where it's said.
   const tl = $('#timeline');
   tl.onpointerdown = (e) => {
@@ -444,11 +445,13 @@ function bind() {
 function infoText(r) {
   const i = r.info;
   if (i.why) return i.why;
-  const how = i.engine === 'index' ? (i.made ? ` · IndexTTS2 ${i.index_seconds} s at ${i.index_steps} steps, sentence “${i.sentence}”` : ' · IndexTTS2 (kept)') : '';
+  const aft = i.after ? (i.after.ok ? ` · result checked: no swear heard ✓` : ` · ⚠ Whisper still hears “${i.after.swears.join(' ')}” here: “${i.after.heard}”`) : '';
+  const chk = i.check ? ` · Whisper hears “${i.check.heard}” ${i.check.ok ? '✓' : '✗ (closest of ' + i.check.takes + ' takes; try another word)'}${i.check.ok && i.check.takes > 1 ? ' on take ' + i.check.takes : ''}` : '';
+  const how = aft + chk + (i.engine === 'index' ? (i.made ? ` · IndexTTS2 ${i.index_seconds} s at ${i.index_steps} steps, sentence “${i.sentence}”` : ' · IndexTTS2 (kept)') : '');
   return `“${i.say}”: ${i.natural.toFixed(2)} s as made → ${i.seconds.toFixed(2)} s at ${(+settings.speed).toFixed(2)}×` + (i.made ? ` · made in ${r.seconds} s (${i.steps} steps, copied from ${i.reference.seconds} s of their speech)` : ` · ready in ${r.seconds} s (kept word, not remade)`) + how;
 }
 function setStatus(t, cls) { const el = $('#status'); el.textContent = t; el.className = 'status ' + (cls || ''); }
-function playUrl(u) { player.src = u; player.play(); }
+function playUrl(u) { player.pause(); player.src = u; player.currentTime = 0; player.play().catch(() => {}); }
 function playOriginal() {
   const sw = P.swears[cur];
   const pl = planGap(sw, settings);
@@ -456,35 +459,47 @@ function playOriginal() {
 }
 function playRendered(which) { if (last) playUrl(`/api/rendered?rid=${last.rid}&which=${which}`); }
 
+// One press of Generate: make the substitute, and if its real length moves
+// the auto-fit, place it again (same word, quick) before playing, so what
+// plays matches the timeline. Runs only from the button.
 async function regenerate() {
-  if (busy) { pending = true; return; }
+  if (busy) return;
   busy = true;
+  const sw = P.swears[cur], at = cur;
+  const t = performance.now();
+  const gen = () => $('#b-gen');
+  if (gen()) gen().disabled = true;
+  const tick = setInterval(() => setStatus(`Making the substitute… ${((performance.now() - t) / 1000).toFixed(0)} s`, 'busy'), 500);
   setStatus('Making the substitute…', 'busy');
-  $('#b-gen').disabled = true;
   try {
-    const sw = P.swears[cur];
-    last = await api('/api/render', { id: pid, index: cur, settings });
-    if (last.info.natural && last.info.seconds) measured[settings.engine + '|' + sw.speaker + '|' + (settings.say || sw.say).toLowerCase().trim()] = last.info.natural;
-    if (P.swears[cur] === sw) {
-      updatePreview();
-      if (!last.info.why) saveEdit();
-      const bi = last.info.blend, bel = $('#blend-info');
-      if (bel) bel.textContent = bi ? `Measured around it: voice ${bi.pitch_hz ? bi.pitch_hz + ' Hz' : 'pitch unclear'} (word shifted ${bi.shift_st > 0 ? '+' : ''}${bi.shift_st} semitones), recording tops out at ${(bi.cutoff_hz / 1000).toFixed(1)} kHz, room echo ${bi.room_s} s.` : '';
-      $('#b-sub').disabled = false; $('#b-word').disabled = false; $('#b-sent').disabled = !last.hasSentence;
-      setStatus(infoText(last));
-      // Now its real length is known: fit again; remake if that changes anything.
-      if (settings.auto && !pending) {
-        const f = autoFit(cur, settings, refitWord ? settings.say : null);
-        if (applyFit(f)) { render(); pending = true; } else { $('#fit-note').textContent = fitNote; }
-      }
-      if (!pending) playRendered('context');
+    let r = null;
+    for (let pass = 0; pass < 3; pass++) {
+      r = await api('/api/render', { id: pid, index: at, settings });
+      if (cur !== at) return; // moved to another swear meanwhile
+      if (r.info.natural && r.info.seconds) measured[settings.engine + '|' + sw.speaker + '|' + (settings.say || sw.say).toLowerCase().trim()] = r.info.natural;
+      if (!settings.auto) break;
+      const f = autoFit(cur, settings, refitWord ? settings.say : null);
+      if (!applyFit(f)) break;
+      render();
+      if (gen()) gen().disabled = true;
     }
+    last = r;
+    updatePreview();
+    if (!last.info.why) saveEdit();
+    $('#fit-note').textContent = fitNote;
+    const bi = last.info.blend, bel = $('#blend-info');
+    if (bel) bel.textContent = bi ? `Measured around it: voice ${bi.pitch_hz ? bi.pitch_hz + ' Hz' : 'pitch unclear'} (word shifted ${bi.shift_st > 0 ? '+' : ''}${bi.shift_st} semitones), recording tops out at ${(bi.cutoff_hz / 1000).toFixed(1)} kHz, room echo ${bi.room_s} s.` : '';
+    $('#b-sub').disabled = false; $('#b-word').disabled = false; $('#b-sent').disabled = !last.hasSentence;
+    clearInterval(tick);
+    setStatus(infoText(last), last.info.why ? 'err' : '');
+    playRendered('context');
   } catch (e) {
-    setStatus('Failed: ' + e.message, 'err');
+    clearInterval(tick);
+    setStatus('Failed: ' + e.message + ' (press Generate to try again)', 'err');
   } finally {
+    clearInterval(tick);
     busy = false;
-    const b = $('#b-gen'); if (b) b.disabled = false;
-    if (pending) { pending = false; regenerate(); }
+    if (gen()) gen().disabled = false;
   }
 }
 

@@ -79,6 +79,7 @@ class Engine:
         self.sep_pool = ThreadPoolExecutor(max_workers=1)
         self.stems = None  # StemStore once the separation model is loaded
         self.aligner = None  # forced alignment of word timings (step 5.2)
+        self.align_stats = [0, 0]  # windows aligned, windows skipped (no swear)
         self.spotter = None  # swear spotting from the same letter probabilities (step 6)
         self.use_spotter = False  # off by default: measured too many false alarms (see ROADMAP 6)
         self.use_align = True
@@ -93,6 +94,7 @@ class Engine:
         self.clone_pool = ThreadPoolExecutor(max_workers=1)
         self.stream_words = {}
         self.word_list = []
+        self.swear_list = None  # swearcheck.SwearList for word_list (built on first use)
         self.voices_updated = {}
         self.voices_saved = {}
         self.served = 0  # windows since the last stats line
@@ -164,16 +166,36 @@ class Engine:
         keyword spotter heard (step 6), from one pass of wav2vec2."""
         words, text = self._transcribe(samples, offset)
         hits = []
-        if self.aligner is not None and self.aligner.usable(samples):
+        from swearcheck import SwearList, sound_edges
+
+        if self.swear_list is None:
+            self.swear_list = SwearList(self.word_list)
+        spotting = self.spotter is not None and bool(self.spotter.patterns)
+        # Exact timings matter only where there's a swear: skip the aligner
+        # for windows without one (most of them), unless the spotter (which
+        # looks for swears Whisper missed) needs its numbers anyway.
+        swear_here = bool(words) and self.swear_list.any(words)
+        self.align_stats[0 if (swear_here or spotting) else 1] += 1
+        if self.aligner is not None and self.aligner.usable(samples) and (swear_here or spotting):
             try:
                 em = self.aligner.emissions(samples)
                 if words:
                     words = self.aligner.align(samples, offset, words, em=em)
-                if self.spotter is not None and self.spotter.patterns and words:
+                if spotting and words:
                     # Re-check each word Whisper heard against the word list.
                     hits = self.spotter.rescore(em, len(samples) / SR / em.shape[0], offset, words)
             except Exception as e:
                 log.warning("alignment/spotting failed: %s", e)
+        if swear_here:
+            # Mute the swear's whole sound: its "f"/"sh" before the vowel and a
+            # final "k" burst sit outside the timed word.
+            for w in words:
+                if any(self.swear_list.is_swear(t) for t in w["text"].lower().split()):
+                    try:
+                        a, b = sound_edges(samples, SR, offset, w["start"], w["end"])
+                        w["start"], w["end"] = round(a, 3), round(b, 3)
+                    except Exception as e:
+                        log.warning("sound edges failed: %s", e)
         self.last_hits = hits
         return words, text
 
@@ -585,6 +607,7 @@ async def handle(ws, engine):
                 engine.stems.close(msg["stream"])
             elif kind == "kws_words":
                 engine.word_list = msg.get("words") or []  # also keeps swears out of voice samples (step 9)
+                engine.swear_list = None  # rebuilt from the new list
                 if engine.spotter is not None:
                     engine.spotter.set_words(msg.get("words") or [])
                     log.info("swear spotting: %d patterns from the word list", len(engine.spotter.patterns))

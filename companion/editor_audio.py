@@ -140,6 +140,16 @@ class Project:
         return _resample(np.concatenate(audio), SR, 24000), text, pieces
 
 
+def swear_edges(project, start, end):
+    """Where the swear's sound really starts and ends (its "f"/"sh" before the
+    vowel, a final "k"): swearcheck.sound_edges on the voice track."""
+    from swearcheck import BACK_S, FWD_S, sound_edges
+
+    t0 = max(0.0, start - BACK_S)
+    x = project.slice("vocals", t0, end + FWD_S).mean(axis=0)
+    return sound_edges(x, SR, t0, start, end)
+
+
 def _tone_match(word, target, sr, strength):
     """EQ the word towards the original swear's average spectrum (smoothed,
     limited to ±12 dB), so it sits in the same "colour" of voice."""
@@ -262,6 +272,8 @@ class Editor:
         self.index = IndexTTSWorker()
         self.aligner = None
         self.blenders = {}  # (project, swear span) -> Blender (measurements)
+        self.checks = {}  # word key -> what Whisper heard in the kept take
+        self.asr = None
 
     def make_room(self, need_gb, keep):
         """The Mac has 16 GB: OmniVoice (~5 GB) and IndexTTS2 (~8 GB) can't
@@ -292,6 +304,83 @@ class Editor:
             self.cloner = OmniVoiceCloner()
         return self.cloner
 
+    TAKES = 4  # most takes per word
+
+    def heard(self, word48):
+        """What Whisper hears in a made word on its own (small model on the
+        CPU, ~0.5 GB, no prompt, so it can't be told what to expect)."""
+        if self.asr is None:
+            from faster_whisper import WhisperModel
+
+            self.asr = WhisperModel("small.en", device="cpu", compute_type="int8")
+        y = _resample(word48, SR, 16000)
+        segs, _ = self.asr.transcribe(np.pad(y, (3200, 3200)), language="en", beam_size=1, condition_on_previous_text=False)
+        return " ".join(x.text for x in segs).strip()
+
+    def still_swearing(self, audio48, region=None, word_list=None):
+        """Safety net after every edit: does Whisper still hear a swear in the
+        finished stretch? Catches anything that leaves one audible (a
+        leftover "f", a garbled stand-in it reads as the swear, bleed in the
+        background). `region`: (a, b) seconds within the audio where this
+        swear was; only swears heard there count (a neighbouring swear that
+        is replaced separately doesn't). Returns (what it heard, swears found)."""
+        from swearcheck import SwearList
+
+        if not hasattr(self, "_swears"):
+            self._swears = SwearList(word_list)
+        self.heard(np.zeros(SR // 10, np.float32)) if self.asr is None else None
+        x = audio48.mean(axis=0) if audio48.ndim == 2 else audio48
+        segs, _ = self.asr.transcribe(_resample(x, SR, 16000), language="en", beam_size=1, word_timestamps=True, condition_on_previous_text=False)
+        ws = [w for sg in segs for w in (sg.words or [])]
+        heard = "".join(w.word for w in ws).strip()
+        found = []
+        for w in ws:
+            t = w.word.strip().lower()
+            # Whisper writes some swears it hears as "s**t", "f***": those count too.
+            swear = self._swears.is_swear(t.replace("*", "")) or ("*" in t and len(t) > 2)
+            if swear and (region is None or (w.end > region[0] - 0.15 and w.start < region[1] + 0.15)):
+                found.append(w.word.strip())
+        return heard, found
+
+    @staticmethod
+    def match(target, heard):
+        import difflib
+        import re
+
+        norm = lambda t: re.sub(r"[^a-z ]+", "", t.lower()).strip()
+        a, b = norm(target), norm(heard)
+        return difflib.SequenceMatcher(None, a, b).ratio() if a and b else 0.0
+
+    def _best_take(self, key, say, steps):
+        """OmniVoice often garbles one short word on its own ("crap" came out
+        as "co-", "stinking" as "stay"). Make up to TAKES takes (different
+        random starts, a little more time on alternate ones) and keep the
+        first one Whisper hears as the word; else the closest."""
+        import torch
+        import voice_clone as V
+
+        text = say if say[-1:] in ".!?" else say + "."  # a full stop helps it end cleanly
+        base = V.estimate_seconds(say)  # natural pace ≈ the syllable estimate (left free it pads words)
+        best = None
+        old = V.NUM_STEP
+        V.NUM_STEP = steps
+        try:
+            for k in range(self.TAKES):
+                torch.manual_seed(1000 + k)
+                dur = base * (1.0, 1.25, 1.1, 1.4)[k % 4]
+                w, sr = self._cloner().say(text, self.prompts[key], duration=dur)
+                w48 = _resample(w, sr, SR)
+                h = self.heard(w48)
+                score = self.match(say, h)
+                if best is None or score > best[1]:
+                    best = (w48, score, h, k + 1)
+                if score >= 0.8:
+                    break
+        finally:
+            V.NUM_STEP = old
+        w48, score, h, n = best
+        return w48, {"heard": h, "score": round(score, 2), "takes": n, "ok": score >= 0.8}
+
     def natural_word(self, project, spk, s, say):
         """The substitute in the speaker's voice at its natural pace (made
         once per word/voice/quality and kept), or (None, why)."""
@@ -305,23 +394,10 @@ class Editor:
         wkey = (key, say.lower(), steps)
         made = False
         if wkey not in self.words:
-            import voice_clone as V
-
-            old = V.NUM_STEP
-            V.NUM_STEP = steps
-            try:
-                # Its natural pace ≈ the syllable estimate. Left to choose its own
-                # length, OmniVoice pads short words with extra speech ("is" ->
-                # "it is", "really" -> words from the reference); a full stop
-                # helps it end cleanly.
-                text = say if say[-1:] in ".!?" else say + "."
-                word, sr = self._cloner().say(text, self.prompts[key], duration=V.estimate_seconds(say))
-            finally:
-                V.NUM_STEP = old
-            self.words[wkey] = _resample(word, sr, SR)
+            self.words[wkey], self.checks[wkey] = self._best_take(key, say, steps)
             made = True
         ref_info = {"pieces": pieces, "seconds": round(sum(b - a for a, b in pieces), 2), "text": text}
-        return self.words[wkey], {"steps": steps, "made": made, "reference": ref_info}, key
+        return self.words[wkey], {"steps": steps, "made": made, "reference": ref_info, "check": self.checks.get(wkey)}, key
 
     def styled_word(self, project, spk, sw, s, say):
         """The substitute restyled by IndexTTS2: OmniVoice says the whole
@@ -419,7 +495,16 @@ class Editor:
         each swear is applied on top of the ones before it)."""
         import voice_clone as V
 
+        import time as _t
+
         s = {**DEFAULTS, **(settings or {})}
+        times, tick = {}, [_t.perf_counter()]
+
+        def lap(name):
+            now = _t.perf_counter()
+            times[name] = round(times.get(name, 0) + now - tick[0], 2)
+            tick[0] = now
+
         sw = project.swears[index]
         if s["span"]:  # the auto-fit replaces more than the swear's own words
             a, b = float(s["span"][0]), float(s["span"][1])
@@ -443,12 +528,15 @@ class Editor:
                 info["why"] = extra
             else:
                 info.update(extra)
+        lap("make the word (model load + takes + Whisper check)")
         natural = len(raw) / SR if raw is not None else V.estimate_seconds(say)
         speed = float(s["speed"] or 1)
         gs, ge, word_len, overrun = plan(sw, natural, speed, s["allowed"], s["take"], s["place"])
         we = gs + word_len
         info.update(gap=[round(gs, 3), round(ge, 3)], natural=round(natural, 3), word=round(word_len, 3), overrun=overrun)
-        cover0, cover1 = min(gs, start), max(ge, end, we if raw is not None else ge)
+        cut0, cut1 = swear_edges(project, start, end)  # the swear's whole sound, "f" included
+        info["cut"] = [round(cut0, 3), round(cut1, 3)]
+        cover0, cover1 = min(gs, cut0), max(ge, cut1, we if raw is not None else ge)
         c0, c1 = max(0.0, cover0 - context), max(cover1, room_end) + context
         if base is not None:
             i0, i1 = int(c0 * SR), min(base.shape[1], int(c1 * SR))
@@ -486,8 +574,10 @@ class Editor:
                 bk = (str(project.dir), round(start, 3), round(end, 3))
                 if bk not in self.blenders:
                     self.blenders[bk] = Blender(project, sw)
+                lap("speed + find swear edges + mix")
                 word, binfo = self.blenders[bk].apply(word, float(s["blend_strength"]), float(s["blend_room"]), bool(s["blend_noise"]))
                 info["blend"] = binfo
+                lap("blend")
             if s["pitch_on"] and abs(s["pitch"]) > 0.01:
                 word = librosa.effects.pitch_shift(word, sr=SR, n_steps=float(s["pitch"])).astype(np.float32)
             if s["tone_on"] and not s["blend_on"]:
@@ -505,6 +595,15 @@ class Editor:
             b = min(out.shape[1], a + len(word))
             out[:, a:b] += word[None, : b - a]
             info["seconds"] = round(len(word) / SR, 3)
+        if base is None and raw is not None and s.get("check", True):
+            # Listen to the swear's stretch (with a little either side) as edited.
+            a = max(0, int((min(cover0, start) - c0 - 0.6) * SR))
+            b = min(out.shape[1], int((max(cover1, end) - c0 + 0.6) * SR))
+            heard, found = self.still_swearing(np.clip(out[:, a:b], -1, 1), region=(cover0 - c0 - a / SR, cover1 - c0 - a / SR))
+            info["after"] = {"heard": heard, "swears": found, "ok": not found}
+            lap("check the result (Whisper)")
+        lap("other")
+        info["times"] = times
         if base is not None:
             base[:, i0:i0 + out.shape[1]] = np.clip(out, -1, 1)
         return {"context": np.clip(out, -1, 1), "original": original, "word": word, "sentence": sentence, "info": info, "start": c0}
@@ -520,8 +619,14 @@ def export(editor, project, edits, out_wav, progress=None):
     for k, i in enumerate(order):
         s = edits.get(str(i)) or edits.get(i) or {}
         r = editor.render(project, i, s, context=0.5, base=full)  # base already holds earlier swears
-        done.append({"index": i, "say": r["info"].get("say"), "why": r["info"].get("why")})
+        done.append({"index": i, "start": project.swears[i]["start"], "say": r["info"].get("say"), "why": r["info"].get("why")})
         if progress:
             progress(k + 1, len(order))
+    # Safety net: listen to every swear's spot in the finished track.
+    for d in done:
+        sw = project.swears[d["index"]]
+        a, b = max(0, int((sw["start"] - 1.2) * SR)), int((sw["end"] + 1.2) * SR)
+        d["heard"], found = editor.still_swearing(full[:, a:b], region=(sw["start"] - a / SR, sw["end"] - a / SR))
+        d["ok"] = not found
     soundfile.write(str(out_wav), full.T, SR, subtype="PCM_16")
     return done

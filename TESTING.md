@@ -16,6 +16,18 @@ arrow) and check the version number shown matches the one below.
       Does it sound more like it belongs (pitch, tone, room)? Try the "Match
       pitch & tone" and "Room echo" dials. Comparison clips:
       voice-demos/osha-blend/.
+- [ ] **No swear left at the start.** 4:30 "no f***ing clue": no "f" before
+      "stinking"; 10:00 no "sh" before "crap".
+- [ ] **Generate only on the button.** Moving dials or typing never makes
+      anything; every press of Generate makes and plays it (status counts
+      the seconds while it works).
+- [ ] **Result check.** After Generate the status says "result checked: no
+      swear heard ✓", or warns "⚠ Whisper still hears …". Export says
+      "checked: no swears heard ✓" or lists the times to fix.
+- [ ] **Live mode catches the "f" too.** Play the OSHA video on YouTube in
+      Silence mode at 4:30 ("no f***ing clue"): no "f" before the mute.
+- [ ] **Clear words.** The status says "Whisper hears “crap” ✓"; if it
+      shows ✗, the word came out garbled even after 4 takes.
 - [ ] **One narrator.** The swear list shows speaker 1 for every swear
       (it used to split the narrator into 4 speakers).
 - [ ] **Export finished video** makes media/<id>/final.mp4 (or final.wav

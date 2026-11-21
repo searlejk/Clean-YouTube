@@ -51,6 +51,17 @@ def trim_silence(x, sr, level=0.08, max_gap=0.15):
         if nxt is None:
             break
         b = nxt
+    # Quiet consonants at the edges ("cr" of "crap", "s" of "stinking", a
+    # final "k"/"t") are far below the vowel: keep reaching out while there
+    # is still sound (1.5% of the peak), up to 0.15 s / 0.12 s, so the word
+    # isn't clipped to "hah" / "tinking".
+    soft = env > 0.015 * float(env.max() or 1)
+    lim = a - int(0.15 / 0.01)
+    while a - 1 >= max(0, lim) and soft[a - 1]:
+        a -= 1
+    lim = b + int(0.12 / 0.01)
+    while b + 1 < min(n, lim + 1) and soft[b + 1]:
+        b += 1
     s0 = max(0, a * hop - int(0.015 * sr))
     s1 = min(len(x), (b + 1) * hop + int(0.03 * sr))
     return x[s0:s1]
