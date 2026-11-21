@@ -262,7 +262,7 @@ function render() {
 
     <div class="dial wide"><span>Voice model</span>
       <div class="seg" id="engine"><button data-engine="omni" class="${settings.engine !== 'index' ? 'on' : ''}">OmniVoice</button><button data-engine="index" class="${settings.engine === 'index' ? 'on' : ''}">+ IndexTTS2 emotion</button></div></div>
-    <div class="info" style="margin:-6px 0 6px 180px">${settings.engine === 'index' ? 'OmniVoice says the whole sentence with your word in their voice; IndexTTS2 says it again with the feeling of the original sentence, and your word is cut out of that. Slower (≈10–30 s).' : 'The word as OmniVoice makes it from their voice sample.'}</div>
+    <div class="info" style="margin:-6px 0 6px 180px">${settings.engine === 'index' ? 'OmniVoice says the whole sentence with your word in their voice; IndexTTS2 says it again with the feeling of the original sentence, and your word is cut out of that. Slower: about a minute each time, because it loads and then unloads (it needs ~11 GB, so it never stays in memory).' : 'The word as OmniVoice makes it from their voice sample.'}</div>
     <div class="dial" id="emo-row" style="${settings.engine === 'index' ? '' : 'display:none'}"><span>Copy the emotion</span>
       <div><input type="range" id="emo" min="0" max="1" step="0.05" value="${settings.emo_alpha}"><div class="ends"><span>a little</span><span>fully</span></div></div>
       <output id="emo-out">${(+settings.emo_alpha).toFixed(2)}</output></div>

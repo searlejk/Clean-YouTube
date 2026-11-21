@@ -50,6 +50,15 @@ def main():
                       emo_alpha=float(q.get("emo_alpha", 0.6)), verbose=False,
                       num_beams=int(q.get("beams", 1)))  # 3 (its default) is ~3x slower on the Mac
             out = {"ok": True, "seconds": round(time.perf_counter() - t, 2)}
+            # Give the GPU memory back: PyTorch keeps it cached otherwise and
+            # the process grew to ~15 GB on a 16 GB Mac.
+            import gc
+
+            import torch
+
+            gc.collect()
+            if torch.backends.mps.is_available():
+                torch.mps.empty_cache()
         except Exception as e:  # keep serving
             out = {"ok": False, "error": f"{type(e).__name__}: {e}"}
         reply.write(json.dumps(out) + "\n")

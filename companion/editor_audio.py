@@ -169,7 +169,7 @@ def _tone_match(word, target, sr, strength):
     return librosa.istft(S, length=len(word)).astype(np.float32)
 
 
-NEED_GB = 9.0  # IndexTTS2 in half precision on the Mac uses ~8 GB
+NEED_GB = 11.5  # IndexTTS2 measured: 9.2 GB loaded and idle, 11.3 GB peak while speaking
 
 
 def free_gb():
@@ -234,8 +234,45 @@ class IndexTTSWorker:
             if line.startswith("{"):
                 return json.loads(line)
 
+    MAX_GB = 12.0  # stopped if it grows past this (its use grows with the sentence's length)
+
+    def footprint_gb(self):
+        import re
+        import subprocess
+
+        try:
+            out = subprocess.run(["footprint", "-p", str(self.proc.pid)], capture_output=True, text=True, timeout=5).stdout
+            m = re.search(r"phys_footprint:\s+([\d.]+)\s*(KB|MB|GB)", out)
+            return float(m.group(1)) * {"KB": 1e-6, "MB": 1e-3, "GB": 1.0}[m.group(2)] if m else None
+        except Exception:
+            return None
+
     def say(self, spk, emo, text, out, emo_alpha, steps=25):
         self.ready()
+        import threading
+
+        self.too_big = None
+        done = threading.Event()
+
+        def watch():  # never let it swap the Mac to a crawl
+            while not done.wait(0.5):
+                gb = self.footprint_gb()
+                if gb and gb > self.MAX_GB:
+                    self.too_big = gb
+                    self.proc.kill()
+                    return
+
+        threading.Thread(target=watch, daemon=True).start()
+        try:
+            return self._say(spk, emo, text, out, emo_alpha, steps)
+        except RuntimeError:
+            if self.too_big:
+                raise RuntimeError(f"stopped IndexTTS2: it grew to {self.too_big:.1f} GB (limit {self.MAX_GB:.0f} GB on this 16 GB Mac). Try a shorter sentence, or use OmniVoice")
+            raise
+        finally:
+            done.set()
+
+    def _say(self, spk, emo, text, out, emo_alpha, steps=25):
         self.proc.stdin.write(json.dumps({"spk": str(spk), "emo": str(emo), "text": text, "out": str(out), "emo_alpha": emo_alpha, "steps": int(steps)}) + "\n")
         self.proc.stdin.flush()
         r = self._read()
@@ -275,12 +312,13 @@ class Editor:
         self.checks = {}  # word key -> what Whisper heard in the kept take
         self.asr = None
 
-    def make_room(self, need_gb, keep):
+    def make_room(self, need_gb, keep, force=False):
         """The Mac has 16 GB: OmniVoice (~5 GB) and IndexTTS2 (~8 GB) can't
         both stay loaded. Unload the other one if there isn't `need_gb` free."""
         free = free_gb()
-        if free is None or free >= need_gb:
+        if not force and (free is None or free >= need_gb):
             return
+        free = free or 0.0
         if keep == "index" and self.cloner is not None:
             import gc
 
@@ -409,7 +447,7 @@ class Editor:
         import re
         import voice_clone as V
 
-        span = sentence_around(project, sw)
+        span = sentence_around(project, sw, max_side=1.0)  # IndexTTS2 memory grows with the sentence (2 s each side went past 12 GB)
         if span is None:
             return None, "couldn't find the sentence around the swear", None
         lo, a, b, hi = span
@@ -454,8 +492,21 @@ class Editor:
         # 3. IndexTTS2: same words, OmniVoice's voice, the original's emotion.
         out_path = cache / f"index-{h}.wav"
         if not self.index.running():
-            self.make_room(NEED_GB, keep="index")
-        took = self.index.say(spk_path, emo_path, text, out_path, alpha, isteps)
+            # Always: macOS's "free" counts cache it can drop, so OmniVoice
+            # (~4.5 GB) + IndexTTS2 (~11 GB peak) could both load and swap.
+            # The video's tracks (~1-2 GB for 15 min) go too; they reload from
+            # disk in about a second.
+            self.make_room(NEED_GB, keep="index", force=True)
+            project._tracks.clear()
+            import gc
+
+            gc.collect()
+        try:
+            took = self.index.say(spk_path, emo_path, text, out_path, alpha, isteps)
+        finally:
+            # Never leave ~9 GB sitting idle on a 16 GB Mac: shut it down after
+            # each use (next IndexTTS2 Generate loads it again, ~40 s).
+            self.index.stop()
         sent, isr = soundfile.read(out_path, dtype="float32", always_2d=True)
         sent = sent.mean(axis=1)
         # 4. Find the substitute in it.

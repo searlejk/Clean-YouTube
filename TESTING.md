@@ -24,6 +24,10 @@ arrow) and check the version number shown matches the one below.
 - [ ] **Result check.** After Generate the status says "result checked: no
       swear heard ✓", or warns "⚠ Whisper still hears …". Export says
       "checked: no swears heard ✓" or lists the times to fix.
+- [ ] **IndexTTS2 doesn't bog the Mac down.** Use "+ IndexTTS2 emotion" on a
+      swear: it takes ~35 s each time, the Mac stays usable, and afterwards
+      Activity Monitor shows no IndexTTS2 Python process. If it grows past
+      12 GB the page says it was stopped instead of the Mac slowing down.
 - [ ] **Live mode catches the "f" too.** Play the OSHA video on YouTube in
       Silence mode at 4:30 ("no f***ing clue"): no "f" before the mute.
 - [ ] **Clear words.** The status says "Whisper hears “crap” ✓"; if it
