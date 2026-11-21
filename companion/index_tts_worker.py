@@ -7,7 +7,8 @@ editor uses it to restyle an OmniVoice line: voice = what OmniVoice made,
 emotion = the original sentence with the swear in it.
 
 Talks JSON lines on stdin/stdout:
-    {"spk": "a.wav", "emo": "b.wav", "text": "...", "emo_alpha": 0.6, "out": "c.wav"}
+    {"spk": "a.wav", "emo": "b.wav", "text": "...", "emo_alpha": 0.6, "out": "c.wav",
+     "steps": 25, "beams": 1}
  -> {"ok": true, "seconds": 2.1}   or   {"ok": false, "error": "..."}
 Lines starting with "{" on stdout are replies; everything else IndexTTS2
 prints goes to stderr.
@@ -44,6 +45,7 @@ def main():
         try:
             q = json.loads(line)
             t = time.perf_counter()
+            tts.diffusion_steps = int(q.get("steps", 25))  # quality of the final sound: 25 (its default), fewer = faster
             tts.infer(spk_audio_prompt=q["spk"], text=q["text"], output_path=q["out"], emo_audio_prompt=q.get("emo"),
                       emo_alpha=float(q.get("emo_alpha", 0.6)), verbose=False,
                       num_beams=int(q.get("beams", 1)))  # 3 (its default) is ~3x slower on the Mac

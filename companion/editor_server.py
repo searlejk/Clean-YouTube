@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 import soundfile
 
-from editor_audio import DEFAULTS, SR, Editor, Project
+from editor_audio import DEFAULTS, SR, Editor, Project, export
 
 HERE = Path(__file__).resolve().parent
 MEDIA = HERE.parent / "media"
@@ -51,6 +51,34 @@ def wav_bytes(x, sr=SR):
 
 def presets_path(pid):
     return MEDIA / pid / "presets.json"
+
+
+def edits_path(pid):
+    """Each swear's settings as last made in the editor (used by export)."""
+    return MEDIA / pid / "edits.json"
+
+
+def read_json(path):
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def export_video(pid, edits):
+    """Whole audio with every substitute, then the video with that audio
+    (if the video was downloaded as media/<id>.video.mp4)."""
+    import subprocess
+
+    p = project(pid)
+    t = time.perf_counter()
+    wav = MEDIA / pid / "final.wav"
+    with render_lock:
+        done = export(editor, p, edits, wav)
+    video = MEDIA / f"{pid}.video.mp4"
+    out = wav
+    if video.exists():
+        out = MEDIA / pid / "final.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-i", str(wav), "-map", "0:v:0", "-map", "1:a:0",
+                        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out)], check=True)
+    return {"path": str(out), "video": out.suffix == ".mp4", "swears": done, "seconds": round(time.perf_counter() - t, 1)}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -92,7 +120,8 @@ class Handler(BaseHTTPRequestHandler):
                     if w.get("speaker") is not None:
                         speakers[w["speaker"]] = speakers.get(w["speaker"], 0) + 1
                 words = [{"text": w["text"], "start": w["start"], "end": w["end"]} for w in p.words]
-                return self.send(200, {"swears": p.swears, "words": words, "speakers": speakers, "voices": p.voices, "presets": pr, "defaults": DEFAULTS})
+                return self.send(200, {"swears": p.swears, "words": words, "speakers": speakers, "voices": p.voices, "presets": pr, "defaults": DEFAULTS,
+                                       "edits": read_json(edits_path(q["id"])), "hasVideo": (MEDIA / f"{q['id']}.video.mp4").exists()})
             if u.path == "/api/audio":
                 p = project(q["id"])
                 return self.send(200, wav_bytes(p.slice(q.get("track", "mix"), float(q["start"]), float(q["end"]))), "audio/wav")
@@ -123,6 +152,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"rid": rid, "info": r["info"], "start": r["start"], "seconds": round(time.perf_counter() - t, 2), "hasSentence": r.get("sentence") is not None})
             if u.path == "/api/subs-review":
                 (SUBS / "review.json").write_text(json.dumps(body, indent=1))
+                return self.send(200, {"ok": True})
+            if u.path == "/api/edits":
+                path = edits_path(body["id"])
+                ed = read_json(path)
+                ed[str(body["index"])] = body["settings"]
+                path.write_text(json.dumps(ed, indent=1))
+                return self.send(200, {"ok": True})
+            if u.path == "/api/export":
+                return self.send(200, export_video(body["id"], body.get("edits") or {}))
+            if u.path == "/api/reveal":  # show the exported file in Finder
+                import subprocess
+
+                f = MEDIA / body["id"] / body["name"]
+                if body["name"] in ("final.mp4", "final.wav") and f.exists():
+                    subprocess.run(["open", "-R", str(f)])
                 return self.send(200, {"ok": True})
             if u.path == "/api/presets":
                 path = presets_path(body["id"])

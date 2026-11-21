@@ -23,8 +23,15 @@ Settings (each group can be switched off in the editor):
                       emotion of the original sentence, and the substitute is
                       cut out of that (forced alignment)
   emo_alpha           how strongly IndexTTS2 copies the original's emotion (0–1)
+  index_steps         IndexTTS2's clean-up steps on the final sound (25 its
+                      default; fewer is faster and rougher)
   place               where the substitute starts (seconds in the video; None:
                       at the swear, or as `take` says). Set by dragging it.
+  blend_on, blend_strength, blend_room, blend_noise
+                      fit the word into the recording (companion/blend.py):
+                      pitch, tone, top frequency and loudness of the words
+                      around it, a little of the room's reverb, the room's
+                      hiss under it; smoother crossfades at the cut
   span                [start, end] of the words replaced, when a rule swaps more
                       than the swear ("the fuck's" -> "is"; substitutes/fit.js)
   allowed, take       seconds the substitute gets (None: as long as it needs
@@ -49,7 +56,8 @@ DEFAULTS = {
     "loud_on": True, "loud_db": 0.0,
     "quality_on": False, "steps": 32,
     "speed": 1.0, "allowed": None, "take": "after", "place": None,
-    "engine": "omni", "emo_alpha": 0.6, "span": None,
+    "engine": "omni", "emo_alpha": 0.6, "index_steps": 25, "span": None,
+    "blend_on": True, "blend_strength": 1.0, "blend_room": 0.5, "blend_noise": True,
 }
 
 
@@ -151,22 +159,57 @@ def _tone_match(word, target, sr, strength):
     return librosa.istft(S, length=len(word)).astype(np.float32)
 
 
+NEED_GB = 9.0  # IndexTTS2 in half precision on the Mac uses ~8 GB
+
+
+def free_gb():
+    """Memory the Mac can hand out now, GB (macOS's own "memory free
+    percentage", which counts cache it can drop), or None if unknown."""
+    import re
+    import subprocess
+
+    try:
+        pct = float(re.search(r"free percentage: (\d+)%", subprocess.run(["memory_pressure"], capture_output=True, text=True, timeout=10).stdout).group(1))
+        total = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=5).stdout)
+    except Exception:
+        return None
+    return pct / 100 * total / 1e9
+
+
 class IndexTTSWorker:
     """companion/index_tts_worker.py running in .venv-indextts (started on
     first use, ~30 s to load, then kept)."""
 
     def __init__(self):
+        import atexit
+
+        self.proc = None
+        atexit.register(self.stop)  # never leave an 8 GB process behind
+
+    def running(self):
+        return bool(self.proc and self.proc.poll() is None)
+
+    def stop(self):
+        if self.running():
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=10)
+            except Exception:
+                self.proc.kill()
         self.proc = None
 
     def ready(self):
         import subprocess
 
-        if self.proc and self.proc.poll() is None:
+        if self.running():
             return
         here = Path(__file__).resolve().parent
         py = here / ".venv-indextts" / "bin" / "python"
         if not py.exists():
             raise RuntimeError("IndexTTS2 isn't installed (companion/.venv-indextts missing)")
+        free = free_gb()
+        if free is not None and free < NEED_GB:
+            raise RuntimeError(f"not starting IndexTTS2: it needs ~{NEED_GB:.0f} GB and only {free:.1f} GB of memory is free (close other apps or programs using models)")
         log = open("/tmp/index_tts_worker.log", "a")
         self.proc = subprocess.Popen([str(py), str(here / "index_tts_worker.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, bufsize=1)
         hello = self._read()
@@ -181,9 +224,9 @@ class IndexTTSWorker:
             if line.startswith("{"):
                 return json.loads(line)
 
-    def say(self, spk, emo, text, out, emo_alpha):
+    def say(self, spk, emo, text, out, emo_alpha, steps=25):
         self.ready()
-        self.proc.stdin.write(json.dumps({"spk": str(spk), "emo": str(emo), "text": text, "out": str(out), "emo_alpha": emo_alpha}) + "\n")
+        self.proc.stdin.write(json.dumps({"spk": str(spk), "emo": str(emo), "text": text, "out": str(out), "emo_alpha": emo_alpha, "steps": int(steps)}) + "\n")
         self.proc.stdin.flush()
         r = self._read()
         if not r.get("ok"):
@@ -218,9 +261,32 @@ class Editor:
         self.styled = {}  # (prompt key, sentence, steps, emo_alpha) -> (word, sentence audio, info)
         self.index = IndexTTSWorker()
         self.aligner = None
+        self.blenders = {}  # (project, swear span) -> Blender (measurements)
+
+    def make_room(self, need_gb, keep):
+        """The Mac has 16 GB: OmniVoice (~5 GB) and IndexTTS2 (~8 GB) can't
+        both stay loaded. Unload the other one if there isn't `need_gb` free."""
+        free = free_gb()
+        if free is None or free >= need_gb:
+            return
+        if keep == "index" and self.cloner is not None:
+            import gc
+
+            import torch
+
+            self.cloner = None
+            self.prompts.clear()
+            gc.collect()
+            if torch.backends.mps.is_available():
+                torch.mps.empty_cache()
+            print(f"unloaded OmniVoice to make room for IndexTTS2 ({free:.1f} GB free)", flush=True)
+        elif keep == "omni" and self.index.running():
+            self.index.stop()
+            print(f"stopped IndexTTS2 to make room for OmniVoice ({free:.1f} GB free)", flush=True)
 
     def _cloner(self):
         if self.cloner is None:
+            self.make_room(6.0, keep="omni")
             from voice_clone import OmniVoiceCloner
 
             self.cloner = OmniVoiceCloner()
@@ -280,26 +346,30 @@ class Editor:
         if ref is None or not rtext:
             return None, "no voice sample for this speaker", None
         key = (str(project.dir), spk, tuple(map(tuple, pieces)))
-        if key not in self.prompts:
-            self.prompts[key] = self._cloner().prompt(ref, 24000, rtext)
         steps = int(s["steps"]) if s["quality_on"] else 12
         alpha = round(float(s["emo_alpha"]), 2)
-        skey = (key, text.lower(), steps, alpha)
+        isteps = max(2, min(50, int(s["index_steps"] or 25)))
+        skey = (key, text.lower(), steps, alpha, isteps)
         if skey in self.styled:
             word, sent, info = self.styled[skey]
             return word, dict(info, made=False), sent
         cache = project.dir / "cache"
         cache.mkdir(exist_ok=True)
         h = hashlib.sha1(repr(skey).encode()).hexdigest()[:12]
-        # 1. OmniVoice: the sentence in their voice (the voice IndexTTS2 copies).
-        old = V.NUM_STEP
-        V.NUM_STEP = steps
-        try:
-            omni, osr = self._cloner().say(text, self.prompts[key], duration=None)
-        finally:
-            V.NUM_STEP = old
-        spk_path = cache / f"omni-{h}.wav"
-        soundfile.write(spk_path, omni, osr)
+        # 1. OmniVoice: their voice for IndexTTS2 to copy. Only the voice
+        # matters, not the words, so it's made once per speaker and kept on
+        # disk; after that IndexTTS2 runs without OmniVoice in memory.
+        spk_path = cache / f"omni-voice-{hashlib.sha1(repr((key, steps)).encode()).hexdigest()[:12]}.wav"
+        if not spk_path.exists():
+            if key not in self.prompts:
+                self.prompts[key] = self._cloner().prompt(ref, 24000, rtext)
+            old = V.NUM_STEP
+            V.NUM_STEP = steps
+            try:
+                omni, osr = self._cloner().say(text, self.prompts[key], duration=V.estimate_seconds(text))
+            finally:
+                V.NUM_STEP = old
+            soundfile.write(spk_path, omni, osr)
         # 2. The original sentence (separated voice) for its emotion.
         t0, t1 = W[lo]["start"], W[hi]["end"]
         emo_path = cache / f"emo-{hashlib.sha1(f'{t0:.3f}-{t1:.3f}'.encode()).hexdigest()[:12]}.wav"
@@ -307,7 +377,9 @@ class Editor:
             soundfile.write(emo_path, project.slice("vocals", t0, t1).mean(axis=0), SR)
         # 3. IndexTTS2: same words, OmniVoice's voice, the original's emotion.
         out_path = cache / f"index-{h}.wav"
-        took = self.index.say(spk_path, emo_path, text, out_path, alpha)
+        if not self.index.running():
+            self.make_room(NEED_GB, keep="index")
+        took = self.index.say(spk_path, emo_path, text, out_path, alpha, isteps)
         sent, isr = soundfile.read(out_path, dtype="float32", always_2d=True)
         sent = sent.mean(axis=1)
         # 4. Find the substitute in it.
@@ -331,17 +403,20 @@ class Editor:
             w1 = min(w1, max(part[-1]["end"], nxt - 0.01))
         word = sent48[int(w0 * SR):int(w1 * SR)].copy()
         ref_info = {"pieces": pieces, "seconds": round(sum(q - p for p, q in pieces), 2), "text": rtext}
-        info = {"steps": steps, "made": True, "reference": ref_info, "sentence": text, "index_seconds": took,
+        info = {"steps": steps, "made": True, "reference": ref_info, "sentence": text, "index_seconds": took, "index_steps": isteps,
                 "cut": [round(w0, 3), round(w1, 3)], "emo_from": [round(t0, 3), round(t1, 3)]}
         self.styled[skey] = (word, sent48, info)
         return word, info, sent48
 
-    def render(self, project, index, settings, context=2.0):
+    def render(self, project, index, settings, context=2.0, base=None):
         """Returns dict with 'context' (mix with the substitute in place,
         [2, n] 48 kHz), 'original' (same stretch untouched), 'word' (the
         substitute alone) and info about what was done. Speed, timing,
         pitch, tone and loudness are applied to the kept natural-pace word,
-        so changing them doesn't remake it."""
+        so changing them doesn't remake it.
+
+        `base`: a whole-video track [2, n] to edit in place instead (export:
+        each swear is applied on top of the ones before it)."""
         import voice_clone as V
 
         s = {**DEFAULTS, **(settings or {})}
@@ -375,17 +450,26 @@ class Editor:
         info.update(gap=[round(gs, 3), round(ge, 3)], natural=round(natural, 3), word=round(word_len, 3), overrun=overrun)
         cover0, cover1 = min(gs, start), max(ge, end, we if raw is not None else ge)
         c0, c1 = max(0.0, cover0 - context), max(cover1, room_end) + context
-        original = project.slice("mix", c0, c1)
+        if base is not None:
+            i0, i1 = int(c0 * SR), min(base.shape[1], int(c1 * SR))
+            original = base[:, i0:i1].copy()
+        else:
+            original = project.slice("mix", c0, c1)
         out = original.copy()
         # The swear and the time the substitute uses are replaced by the background.
         g0 = max(0, int((cover0 - c0 - 0.03) * SR))
         g1 = min(out.shape[1], int((cover1 - c0 + 0.05) * SR))
         bg = project.slice("background", c0, c1)
-        fade = int(0.008 * SR)
+        fade = int((0.02 if s["blend_on"] else 0.008) * SR)
         env = np.ones(out.shape[1], np.float32)
         env[g0:g1] = 0
-        env[max(0, g0 - fade):g0] = np.linspace(1, 0, g0 - max(0, g0 - fade))
-        env[g1:g1 + fade] = np.linspace(0, 1, min(fade, out.shape[1] - g1))
+        n_in, n_out = g0 - max(0, g0 - fade), min(fade, out.shape[1] - g1)
+        if s["blend_on"]:  # equal-power: no dip in loudness across the join
+            env[g0 - n_in:g0] = np.cos(np.linspace(0, np.pi / 2, n_in)) ** 2
+            env[g1:g1 + n_out] = np.sin(np.linspace(0, np.pi / 2, n_out)) ** 2
+        else:
+            env[g0 - n_in:g0] = np.linspace(1, 0, n_in)
+            env[g1:g1 + n_out] = np.linspace(0, 1, n_out)
         out = out * env[None, :] + bg[:, : out.shape[1]] * (1 - env)[None, :]
 
         word = np.zeros(0, np.float32)
@@ -396,11 +480,21 @@ class Editor:
             if abs(speed - 1) > 0.01:  # faster/slower, same pitch
                 word = librosa.effects.time_stretch(word, rate=speed).astype(np.float32)
             orig_voice = project.slice("vocals", start, end).mean(axis=0)
+            if s["blend_on"]:
+                from blend import Blender
+
+                bk = (str(project.dir), round(start, 3), round(end, 3))
+                if bk not in self.blenders:
+                    self.blenders[bk] = Blender(project, sw)
+                word, binfo = self.blenders[bk].apply(word, float(s["blend_strength"]), float(s["blend_room"]), bool(s["blend_noise"]))
+                info["blend"] = binfo
             if s["pitch_on"] and abs(s["pitch"]) > 0.01:
                 word = librosa.effects.pitch_shift(word, sr=SR, n_steps=float(s["pitch"])).astype(np.float32)
-            if s["tone_on"]:
+            if s["tone_on"] and not s["blend_on"]:
                 word = _tone_match(word, orig_voice, SR, float(s["tone"]))
-            if s["loud_on"]:
+            if s["loud_on"] and s["blend_on"] and abs(float(s["loud_db"])) > 0.01:
+                word *= 10 ** (float(s["loud_db"]) / 20)  # on top of the blend's matched loudness
+            elif s["loud_on"] and not s["blend_on"]:
                 rms = float(np.sqrt(np.mean(orig_voice ** 2))) or 0.05
                 word *= rms / (float(np.sqrt(np.mean(word ** 2))) + 1e-9) * 10 ** (float(s["loud_db"]) / 20)
             f = min(len(word) // 4, int(0.01 * SR))
@@ -411,4 +505,23 @@ class Editor:
             b = min(out.shape[1], a + len(word))
             out[:, a:b] += word[None, : b - a]
             info["seconds"] = round(len(word) / SR, 3)
+        if base is not None:
+            base[:, i0:i0 + out.shape[1]] = np.clip(out, -1, 1)
         return {"context": np.clip(out, -1, 1), "original": original, "word": word, "sentence": sentence, "info": info, "start": c0}
+
+
+def export(editor, project, edits, out_wav, progress=None):
+    """The whole video's audio with every swear replaced as set in the editor.
+    `edits`: {swear index: settings}; swears without settings use the
+    defaults. Writes 48 kHz stereo WAV and returns a per-swear summary."""
+    full = project.track("mix").copy()
+    done = []
+    order = sorted(range(len(project.swears)), key=lambda i: project.swears[i]["start"])
+    for k, i in enumerate(order):
+        s = edits.get(str(i)) or edits.get(i) or {}
+        r = editor.render(project, i, s, context=0.5, base=full)  # base already holds earlier swears
+        done.append({"index": i, "say": r["info"].get("say"), "why": r["info"].get("why")})
+        if progress:
+            progress(k + 1, len(order))
+    soundfile.write(str(out_wav), full.T, SR, subtype="PCM_16")
+    return done

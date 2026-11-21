@@ -9,6 +9,18 @@ arrow) and check the version number shown matches the one below.
 
 ---
 
+## Editor · Blend, merged speakers, export (Smash Bros. OSHA video)
+
+- [ ] **Blend.** Open the OSHA video, 4:30 "no f***ing clue" → "stinking",
+      press Regenerate and flip "Blend into the voice around it" on/off.
+      Does it sound more like it belongs (pitch, tone, room)? Try the "Match
+      pitch & tone" and "Room echo" dials. Comparison clips:
+      voice-demos/osha-blend/.
+- [ ] **One narrator.** The swear list shows speaker 1 for every swear
+      (it used to split the narrator into 4 speakers).
+- [ ] **Export finished video** makes media/<id>/final.mp4 (or final.wav
+      when only the audio was downloaded) with every swear replaced.
+
 ## Editor · IndexTTS2 emotion, drag to place (Rogan test clips)
 
 - [ ] **Two voice models.** Open http://127.0.0.1:47824, pick "Joe Rogan: I

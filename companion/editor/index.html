@@ -17,7 +17,8 @@
   body { margin: 0; font: 14px/1.4 -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--fg); }
   header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
   header h1 { font-size: 16px; margin: 0; }
-  header select { margin-left: auto; max-width: 50%; }
+  header select { max-width: 40%; }
+  #b-export { margin-left: auto; padding: 6px 12px; }
   main { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; height: calc(100vh - 49px); }
   @media (max-width: 760px) { main { grid-template-columns: 1fr; height: auto; } }
   #list { overflow: auto; border-right: 1px solid var(--line); }
@@ -89,6 +90,8 @@
 <header>
   <h1>Swear editor</h1>
   <span class="info">Make each substitute sound right in the speaker's voice</span>
+  <button id="b-export" class="primary" title="Make the whole video with every swear replaced as set here (swears you haven't touched use the auto-fit)">Export finished video</button>
+  <span id="export-status" class="info"></span>
   <select id="project"></select>
 </header>
 <main>
@@ -182,25 +185,65 @@ async function loadProjects() {
 async function loadProject(id) {
   pid = id;
   P = await api('/api/project?id=' + encodeURIComponent(id));
+  P.edits = P.edits || {};
+  $('#export-status').textContent = '';
   fits = P.swears.map((s, i) => autoFit(i, { engine: 'omni' }));
   $('#list').innerHTML = P.swears.map((s, i) => `
     <div class="item" data-i="${i}">
       <div class="t">${fmt(s.start)}</div>
-      <div class="w"><b>${s.swear}</b> → ${fits[i] ? fits[i].say : s.say}</div>
+      <div class="w"><b>${s.swear}</b> → ${P.edits[i] ? P.edits[i].say + ' ✎' : fits[i] ? fits[i].say : s.say}</div>
       <div class="s">speaker ${s.speaker == null ? '?' : s.speaker + 1}${s.phrase ? ' · “' + s.phrase + '”' : ''}</div>
     </div>`).join('');
   $('#list').onclick = (e) => { const it = e.target.closest('.item'); if (it) select(+it.dataset.i); };
   if (P.swears.length) select(0);
 }
 
+// What a swear will be: your saved edit if you've made it, else the auto-fit.
+function settingsFor(i) {
+  const s = P.swears[i];
+  if (P.edits[i]) return { ...P.defaults, ...P.edits[i] };
+  const st = { ...P.defaults, ...(P.presets[String(s.speaker)] || {}), say: s.say, ref_pieces: null, allowed: null, place: null, span: null, auto: false };
+  const f = autoFitOn ? autoFit(i, st) : null;
+  if (f) Object.assign(st, { say: f.say, place: f.place, allowed: f.allowed, speed: f.speed, span: f.span, auto: true });
+  return st;
+}
 function select(i) {
   cur = i; last = null; refitWord = false;
   document.querySelectorAll('.item').forEach((el) => el.classList.toggle('sel', +el.dataset.i === i));
   const s = P.swears[i];
-  settings = { ...P.defaults, ...(P.presets[String(s.speaker)] || {}), say: s.say, ref_pieces: null, allowed: null, place: null, span: null, auto: false };
   fitNote = '';
-  if (autoFitOn) applyFit(autoFit(i, settings));
+  if (P.edits[i]) {
+    settings = settingsFor(i);
+    fitNote = 'Your saved edit for this swear (press Auto-fit to start over).';
+  } else {
+    settings = { ...P.defaults, ...(P.presets[String(s.speaker)] || {}), say: s.say, ref_pieces: null, allowed: null, place: null, span: null, auto: false };
+    if (autoFitOn) applyFit(autoFit(i, settings));
+  }
   render();
+}
+// Remember what was made for this swear, for the export.
+function saveEdit() {
+  const { ref_pieces, ...keep } = settings;
+  P.edits[cur] = { ...keep, ref_pieces };
+  api('/api/edits', { id: pid, index: cur, settings: P.edits[cur] }).catch(() => {});
+  const it = document.querySelector(`.item[data-i="${cur}"] .w`);
+  if (it) it.innerHTML = `<b>${P.swears[cur].swear}</b> → ${settings.say} ✎`;
+}
+async function exportVideo() {
+  const b = $('#b-export'), st = $('#export-status');
+  b.disabled = true;
+  const t = performance.now();
+  st.textContent = `Making the finished ${P.hasVideo ? 'video' : 'audio'} (${P.swears.length} swears)…`;
+  try {
+    const edits = {};
+    P.swears.forEach((_, i) => (edits[i] = settingsFor(i)));
+    const r = await api('/api/export', { id: pid, edits });
+    const name = r.video ? 'final.mp4' : 'final.wav';
+    st.innerHTML = `Done in ${((performance.now() - t) / 1000).toFixed(0)} s: <code>media/${pid}/${name}</code> <button id="b-reveal" style="padding:3px 8px">Show in Finder</button>`;
+    $('#b-reveal').onclick = () => api('/api/reveal', { id: pid, name });
+  } catch (e) {
+    st.textContent = 'Export failed: ' + e.message;
+  } finally { b.disabled = false; }
 }
 
 // ───── layout ─────
@@ -221,6 +264,16 @@ function render() {
     <div class="dial" id="emo-row" style="${settings.engine === 'index' ? '' : 'display:none'}"><span>Copy the emotion</span>
       <div><input type="range" id="emo" min="0" max="1" step="0.05" value="${settings.emo_alpha}"><div class="ends"><span>a little</span><span>fully</span></div></div>
       <output id="emo-out">${(+settings.emo_alpha).toFixed(2)}</output></div>
+    <div class="dial" id="isteps-row" style="${settings.engine === 'index' ? '' : 'display:none'}"><span>Sound quality (IndexTTS2 steps)</span>
+      <div><input type="range" id="isteps" min="4" max="30" step="1" value="${settings.index_steps}"><div class="ends"><span>faster, rougher</span><span>25 = normal</span></div></div>
+      <output id="isteps-out">${settings.index_steps}</output></div>
+    <div class="group ${settings.blend_on ? '' : 'off'}" id="blend-group"><h3><label class="switch"><input type="checkbox" data-on="blend_on" ${settings.blend_on ? 'checked' : ''}><span></span></label>Blend into the voice around it <span class="hint">pitch, tone, loudness and room of the words next to it, the room's hiss under it, smoother joins</span></h3>
+      <div class="body">
+        <div class="dial"><span>Match pitch &amp; tone</span><div><input type="range" data-k="blend_strength" min="0" max="1" step="0.05" value="${settings.blend_strength}"><div class="ends"><span>off</span><span>fully</span></div></div><output data-out="blend_strength">${(+settings.blend_strength).toFixed(2)}</output></div>
+        <div class="dial"><span>Room echo</span><div><input type="range" data-k="blend_room" min="0" max="1" step="0.05" value="${settings.blend_room}"><div class="ends"><span>dry</span><span>0.5 = as measured</span><span>more</span></div></div><output data-out="blend_room">${(+settings.blend_room).toFixed(2)}</output></div>
+        <label class="info"><input type="checkbox" id="blend-noise" ${settings.blend_noise ? 'checked' : ''}> lay the recording's own hiss under the word</label>
+        <div class="info" id="blend-info"></div>
+      </div></div>
     <div class="dial"><span>Substitute word</span><input type="text" id="say" value="${settings.say}"><span></span></div>
     <div class="dial"><span>Speed of the word</span>
       <div><input type="range" id="speed" min="0.5" max="2.5" step="0.05" value="${settings.speed}"><div class="ends"><span>slower</span><span>as made</span><span>faster</span></div></div>
@@ -285,7 +338,8 @@ function updatePreview() {
   const cutWords = [];
   const html = words.map((w) => {
     const isSwear = w.start >= sw.start - 0.02 && w.end <= sw.end + 0.02;
-    const cut = !isSwear && w.start < Math.max(pl.g1, wEnd) && w.end > pl.g0;
+    // Covered = overlaps by more than the word timings' own slop (~30 ms).
+    const cut = !isSwear && Math.min(w.end, Math.max(pl.g1, wEnd)) - Math.max(w.start, pl.g0) > 0.03;
     if (cut) cutWords.push(w.text);
     return `<div class="w ${isSwear ? 'swear' : ''} ${cut ? 'cut' : ''}" style="left:${x(w.start)}%;width:${Math.max(0.5, x(w.end) - x(w.start))}%" title="${w.text}">${w.text}</div>`;
   }).join('');
@@ -339,6 +393,9 @@ function bind() {
   };
   $('#emo').oninput = (e) => { settings.emo_alpha = +e.target.value; $('#emo-out').textContent = settings.emo_alpha.toFixed(2); };
   $('#emo').onchange = changed;
+  $('#isteps').oninput = (e) => { settings.index_steps = +e.target.value; $('#isteps-out').textContent = settings.index_steps; };
+  $('#isteps').onchange = changed;
+  $('#blend-noise').onchange = (e) => { settings.blend_noise = e.target.checked; changed(); };
   $('#place-reset').onclick = () => { manual(); settings.place = null; updatePreview(); changed(); };
   $('#b-sent').onclick = () => playRendered('sentence');
   $('#autofit').onchange = (e) => (autoFitOn = e.target.checked);
@@ -387,7 +444,7 @@ function bind() {
 function infoText(r) {
   const i = r.info;
   if (i.why) return i.why;
-  const how = i.engine === 'index' ? (i.made ? ` · IndexTTS2 ${i.index_seconds} s, sentence “${i.sentence}”` : ' · IndexTTS2 (kept)') : '';
+  const how = i.engine === 'index' ? (i.made ? ` · IndexTTS2 ${i.index_seconds} s at ${i.index_steps} steps, sentence “${i.sentence}”` : ' · IndexTTS2 (kept)') : '';
   return `“${i.say}”: ${i.natural.toFixed(2)} s as made → ${i.seconds.toFixed(2)} s at ${(+settings.speed).toFixed(2)}×` + (i.made ? ` · made in ${r.seconds} s (${i.steps} steps, copied from ${i.reference.seconds} s of their speech)` : ` · ready in ${r.seconds} s (kept word, not remade)`) + how;
 }
 function setStatus(t, cls) { const el = $('#status'); el.textContent = t; el.className = 'status ' + (cls || ''); }
@@ -410,6 +467,9 @@ async function regenerate() {
     if (last.info.natural && last.info.seconds) measured[settings.engine + '|' + sw.speaker + '|' + (settings.say || sw.say).toLowerCase().trim()] = last.info.natural;
     if (P.swears[cur] === sw) {
       updatePreview();
+      if (!last.info.why) saveEdit();
+      const bi = last.info.blend, bel = $('#blend-info');
+      if (bel) bel.textContent = bi ? `Measured around it: voice ${bi.pitch_hz ? bi.pitch_hz + ' Hz' : 'pitch unclear'} (word shifted ${bi.shift_st > 0 ? '+' : ''}${bi.shift_st} semitones), recording tops out at ${(bi.cutoff_hz / 1000).toFixed(1)} kHz, room echo ${bi.room_s} s.` : '';
       $('#b-sub').disabled = false; $('#b-word').disabled = false; $('#b-sent').disabled = !last.hasSentence;
       setStatus(infoText(last));
       // Now its real length is known: fit again; remake if that changes anything.
@@ -437,6 +497,7 @@ async function savePreset() {
 }
 
 $('#project').onchange = (e) => loadProject(e.target.value);
+$('#b-export').onclick = exportVideo;
 loadProjects().catch((e) => ($('#panel').innerHTML = `<p class="status err">${e.message}</p>`));
 </script>
 </body>

@@ -84,13 +84,14 @@
     const out = { sense, span: [round(a), round(b)], room: round(room), options: byLen.map((c) => c.t) };
     if (pick) {
       const place = Math.min(Math.max(a, g0), g1 - pick.len); // over the swear, earlier if it would run on
-      return Object.assign(out, { say: pick.t, place: round(Math.max(g0, place)), allowed: round(pick.len + 0.02), speed: 1, fits: true,
+      const at = Math.max(g0, place);
+      return Object.assign(out, { say: pick.t, place: round(at), allowed: round(Math.min(pick.len + 0.02, g1 - at)), speed: 1, fits: true,
         note: `“${pick.t}” fits in the ${room.toFixed(2)} s between the words` });
     }
     pick = byLen[byLen.length - 1];
     const speed = Math.min(MAX_SPEED, Math.ceil((pick.len / room) * 100) / 100);
     const len = pick.len / speed;
-    return Object.assign(out, { say: pick.t, place: round(g0), allowed: round(len + 0.02), speed, fits: len <= room + 0.01,
+    return Object.assign(out, { say: pick.t, place: round(g0), allowed: round(len <= room ? Math.min(len + 0.02, room) : len), speed, fits: len <= room + 0.01,
       note: len <= room + 0.01
         ? `even “${pick.t}” is long for the ${room.toFixed(2)} s free: said ${speed.toFixed(2)}× faster`
         : `nothing fits the ${room.toFixed(2)} s free: “${pick.t}” at ${speed.toFixed(2)}× still runs ${(len - room).toFixed(2)} s into the next word` });

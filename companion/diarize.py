@@ -96,6 +96,7 @@ class Diarizer:
         self.windows = []  # (center_s, start_s, end_s, embedding)
         self.done = set()  # window starts already fingerprinted (rounded)
         self.centroids = []  # running sums
+        self.alias = {}  # speaker id -> id it was merged into (merge_speakers)
         self.counts = []
 
     # ── keeping labels across page reloads (step 8.2) ──
@@ -177,7 +178,8 @@ class Diarizer:
             sims = C @ emb
             order = np.argsort(-sims)
             margin = float(sims[order[0]] - sims[order[1]]) if len(sims) > 1 else 1.0
-            out.append((center, s, e, ids[int(order[0])], margin))
+            k = ids[int(order[0])]
+            out.append((center, s, e, self.alias.get(k, k), margin))
         return out
 
     def label_words(self, words):
@@ -198,3 +200,60 @@ class Diarizer:
             # (step 12.4 falls back to silence when unsure).
             w["speaker_conf"] = round(labels[i][4], 3) if near else 0.0
         return words
+
+
+WORD_MERGE = 0.75  # offline: speakers whose whole-video voices are this alike are one person
+
+
+def merge_speakers(words, voice, sr, embedder, same=WORD_MERGE):
+    """After a whole video is labelled: one voice is often split into several
+    "speakers" (a narrator over changing music came out as 4). Fingerprint
+    each speaker's stretches of speech (runs of their words, up to 3 s each),
+    average them per speaker, and join speakers that sound alike (average
+    linkage, most alike first). On the test videos the same person scored
+    0.81-0.91 and different people 0.57 or less.
+    Returns ({speaker: speaker it joins}, {speaker: stretches used})."""
+    per = {}
+    run = []
+
+    def flush():
+        if not run or run[0].get("speaker") is None:
+            return
+        a, b = run[0]["start"], run[-1]["end"]
+        if b - a < 1.5:
+            return
+        seg = np.asarray(voice[int(a * sr): int(min(b, a + 3.0) * sr)], np.float32)
+        if sr != SR:
+            from stems import resample
+
+            seg = resample(seg[None, :], int(len(seg) * SR / sr))[0]
+        e = embedder.embed(seg)
+        if e is not None:
+            per.setdefault(run[0]["speaker"], []).append(e)
+
+    for w in words:
+        if run and (w.get("speaker") != run[-1].get("speaker") or w["start"] - run[-1]["end"] > 0.6):
+            flush()
+            run = []
+        run.append(w)
+    flush()
+    groups = {k: [k] for k in per}
+    embs = {k: list(v) for k, v in per.items()}
+    unit = lambda v: (lambda m: m / np.linalg.norm(m))(np.mean(v, axis=0))
+    while len(groups) > 1:
+        ks = sorted(groups)
+        best, pair = -1.0, None
+        for i, a in enumerate(ks):
+            for b in ks[i + 1:]:
+                sim = float(unit(embs[a]) @ unit(embs[b]))
+                if sim > best:
+                    best, pair = sim, (a, b)
+        if best < same:
+            break
+        a, b = pair  # the one with more speech keeps its label
+        if len(embs[b]) > len(embs[a]):
+            a, b = b, a
+        groups[a] += groups.pop(b)
+        embs[a] += embs.pop(b)
+    alias = {m: k for k, g in groups.items() for m in g if m != k}
+    return alias, {k: len(v) for k, v in per.items()}

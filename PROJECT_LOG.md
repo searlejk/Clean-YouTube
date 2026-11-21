@@ -35,4 +35,5 @@
 | 11/19/2026 | Looked over the finished stand-in map and planned the next steps | 0.1 |
 | 11/20/2026 | Tested OmniVoice plus IndexTTS2 on two Joe Rogan clips: IndexTTS2 re-says the sentence in the OmniVoice voice with the original line's emotion, and the stand-in is cut out of it; the editor got a choice between the two, an emotion-strength dial, and dragging the stand-in to where it should go | 0.65 |
 | 11/20/2026 | Showed how a swear is fitted by hand (word into the free time, shorter word if needed, reworded phrase); the editor now does it automatically: stand-in by meaning, placed between the neighbouring words with exactly the time it needs, re-fitted once made; "what the fuck's going on" → "what is going on"; OmniVoice single words no longer padded with extra speech | 0.3 |
-| **Total** | | **18.45** |
+| 11/21/2026 | Ran the whole pipeline on a new 14.5-min video (Smash Bros. OSHA): 4 min 17 s with no help; editor got "Export finished video" (whole video with every swear replaced) and remembers each swear's edits; one narrator is no longer split into several speakers; new Blend step fits each stand-in to the words around it (pitch, tone, loudness, room echo, hiss, smoother joins); OmniVoice and IndexTTS2 take turns in memory | 0.25 |
+| **Total** | | **18.70** |

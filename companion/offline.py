@@ -71,7 +71,15 @@ def main():
         # Keep words starting in this window's own 9 s (the last second overlaps the next).
         words += [w for w in ws if off <= w["start"] < off + 9.0 or off + 9.0 >= len(v16) / 16000]
     words.sort(key=lambda w: w["start"])
-    store.streams[stream]["diar"].label_words(words)
+    diar = store.streams[stream]["diar"]
+    diar.label_words(words)
+    # One voice is often split into several speakers: join those that sound alike.
+    from diarize import merge_speakers
+    alias, used = merge_speakers(words, voc.mean(axis=0), SR, Embedder.shared())
+    if alias:
+        diar.alias = alias
+        diar.label_words(words)
+        print("merged speakers that are the same voice: " + ", ".join(f"{a} -> {b}" for a, b in sorted(alias.items())))
     for w in words:
         w["text"] = w["text"].strip()
         w["start"], w["end"] = round(w["start"], 3), round(w["end"], 3)

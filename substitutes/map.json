@@ -64,6 +64,12 @@
   },
   {
    "root": "fuck",
+   "sense": "fuck.dismay",
+   "pat": "/say|saying|said|says|yell|yelling|yelled|scream|screaming|shout|shouting/ S",
+   "why": "the word itself being quoted: \"stop saying fuck around the kids\""
+  },
+  {
+   "root": "fuck",
    "sense": "motherfucker.insult",
    "pat": "mother S=fucker|fuckers|fuckin|fucking|fuckas|fucka",
    "prev": 1
@@ -244,7 +250,7 @@
   {
    "root": "fuck",
    "sense": "fuck.sex",
-   "pat": "S=fucking|fuckin|fucks|fucked|fuck $|."
+   "pat": "/we|they|you|i|us|them|her|him|to|gonna|wanna|were|was|are|been|keep|kept|still|and|me|it/ S=fucking|fuckin|fucks|fucked|fuck $|."
   },
   {
    "root": "shit",
