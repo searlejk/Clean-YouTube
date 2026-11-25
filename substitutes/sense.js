@@ -3,7 +3,7 @@
 //
 //   const S = PFSense.create(mapJson, sensesJson);
 //   S.senseOf(['oh', 'fuck', 'i', 'dropped', 'it'], 1)   // -> 'fuck.dismay'
-//   S.standIn(words, 1, 0.4)        // -> {sense, say, from, to}: longest stand-in that fits 0.4 s
+//   S.standIn(words, 1, 0.4)        // -> {sense, say, from, to}: shortest stand-in for the sense
 //
 // A rule's pattern is space-separated slots around the swear:
 //   S            the swear itself;  S=regex  the swear must also match regex
@@ -136,8 +136,7 @@
     }
 
     // What to say instead of `swear` (the word itself, e.g. "fucking") for
-    // this sense: the longest stand-in that fits `room` seconds (≈0.2 s a
-    // syllable), else the shortest; with the swear's ending, and without
+    // this sense: the shortest stand-in (≈0.2 s a syllable); with the swear's ending, and without
     // repeating the word before it ("oh" + "oh snap" -> "snap").
     // One stand-in as it would be said in place of `swear` after `prev`.
     function say(t, swear, prev) {
@@ -154,7 +153,7 @@
       const fit = room == null ? opts.slice(0, 1) : opts.filter((t) => seconds(t) <= room);
       if (!fit.length) return opts[0];
       if (sense in rotate) return fit[rotate[sense]++ % fit.length];
-      return fit[fit.length - 1];
+      return fit.slice().sort((a, b) => seconds(a) - seconds(b))[0];
     }
 
     return { tokenize, rootOf: (w) => (rootOf(w) || {}).name || null, senseOf, ruleFor, standIn, pick, say, seconds, subsOf: (id) => subs[id] || null };

@@ -37,6 +37,12 @@ chrome.runtime.onInstalled.addListener(async () => {
     const words = stored.words.filter((w) => !['crap', 'crappy', 'crap*'].includes(String(w).toLowerCase()));
     if (words.length !== stored.words.length) patch.words = words;
   }
+  // v4: the British "arse" swears were missing (a Gordon Ramsay clip's "arsehole" got through).
+  if ((stored.settingsVersion || 1) < 4 && Array.isArray(stored.words)) {
+    const words = patch.words || stored.words;
+    const add = ['arse', 'arses', 'arsehole*'].filter((w) => !words.map((x) => String(x).toLowerCase()).includes(w));
+    if (add.length) patch.words = [...words, ...add];
+  }
   patch.settingsVersion = PF.SETTINGS_VERSION;
   await chrome.storage.sync.set(patch);
 });

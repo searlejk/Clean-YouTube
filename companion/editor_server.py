@@ -18,13 +18,15 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 import soundfile
 
-from editor_audio import DEFAULTS, SR, Editor, Project, export
+from editor_audio import DEFAULTS, SR, Editor, Project, export, mux_video
 
 HERE = Path(__file__).resolve().parent
 MEDIA = HERE.parent / "media"
 SUBS = HERE.parent / "substitutes"  # stand-in map and its review page (/subs)
 SUBS_FILES = {"sense.js": "text/javascript", "fit.js": "text/javascript", "senses.json": "application/json", "map.json": "application/json", "review.json": "application/json"}
 PAGE = HERE / "editor" / "index.html"
+REVIEW = HERE / "editor" / "review.html"  # watch a finished video and report swears that got through
+MISSES = HERE.parent / "training" / "misses.jsonl"
 PORT = 47824
 
 projects = {}
@@ -62,11 +64,28 @@ def read_json(path):
     return json.loads(path.read_text()) if path.exists() else {}
 
 
+def safe_id(pid):
+    import re
+
+    if not re.fullmatch(r"[\w-]+", pid or ""):
+        raise KeyError(pid)
+    return pid
+
+
+def read_misses():
+    if not MISSES.exists():
+        return []
+    return [json.loads(line) for line in MISSES.read_text().splitlines() if line.strip()]
+
+
+def write_misses(items):
+    MISSES.parent.mkdir(exist_ok=True)
+    MISSES.write_text("".join(json.dumps(m) + "\n" for m in items))
+
+
 def export_video(pid, edits):
     """Whole audio with every substitute, then the video with that audio
     (if the video was downloaded as media/<id>.video.mp4)."""
-    import subprocess
-
     p = project(pid)
     t = time.perf_counter()
     wav = MEDIA / pid / "final.wav"
@@ -75,9 +94,7 @@ def export_video(pid, edits):
     video = MEDIA / f"{pid}.video.mp4"
     out = wav
     if video.exists():
-        out = MEDIA / pid / "final.mp4"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-i", str(wav), "-map", "0:v:0", "-map", "1:a:0",
-                        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out)], check=True)
+        out = mux_video(video, wav, MEDIA / pid / "final.mp4")
     return {"path": str(out), "video": out.suffix == ".mp4", "swears": done, "seconds": round(time.perf_counter() - t, 1)}
 
 
@@ -94,12 +111,70 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_file(self, path, ctype):
+        """A file with HTTP Range support, so the video can be scrubbed."""
+        size = path.stat().st_size
+        rng = self.headers.get("Range")
+        a, b = 0, size - 1
+        if rng and rng.startswith("bytes="):
+            lo, _, hi = rng[6:].partition("-")
+            a = int(lo) if lo else max(0, size - int(hi))
+            b = int(hi) if lo and hi else size - 1
+        b = min(b, size - 1)
+        self.send_response(206 if rng else 200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(b - a + 1))
+        if rng:
+            self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+        self.end_headers()
+        try:
+            with open(path, "rb") as f:
+                f.seek(a)
+                left = b - a + 1
+                while left > 0:
+                    chunk = f.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
             if u.path == "/":
                 return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/review":
+                return self.send(200, REVIEW.read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/video":  # final.mp4 (finished) or the downloaded original
+                pid = safe_id(q["id"])
+                f = MEDIA / pid / "final.mp4" if q.get("which", "final") == "final" else MEDIA / f"{pid}.video.mp4"
+                if not f.exists():
+                    return self.send(404, {"error": f"no {f.name}"})
+                return self.send_file(f, "video/mp4")
+            if u.path == "/api/review":  # fresh from disk: what the pipeline caught, and what it only suspected
+                d = MEDIA / safe_id(q["id"])
+                meta = MEDIA / f"{q['id']}.txt"
+                return self.send(200, {"swears": read_json(d / "swears.json") or [], "suspects": read_json(d / "suspects.json") or [],
+                                       "title": meta.read_text().split("|")[0] if meta.exists() else q["id"]})
+            if u.path == "/api/peaks":  # waveform for the review page: [min, max] per pixel
+                d = MEDIA / safe_id(q["id"])
+                f = d / ("final.wav" if q.get("which", "final") == "final" else "mix.wav")
+                info = soundfile.info(str(f))
+                a, b = max(0.0, float(q["start"])), min(info.duration, float(q["end"]))
+                x, sr = soundfile.read(str(f), start=int(a * info.samplerate), stop=max(int(a * info.samplerate) + 1, int(b * info.samplerate)), dtype="float32", always_2d=True)
+                x = x.mean(axis=1)
+                n = max(1, min(2000, int(q.get("n", 800))))
+                edges = np.linspace(0, len(x), n + 1).astype(int)
+                mins = [float(x[i:j].min()) if j > i else 0.0 for i, j in zip(edges[:-1], edges[1:])]
+                maxs = [float(x[i:j].max()) if j > i else 0.0 for i, j in zip(edges[:-1], edges[1:])]
+                return self.send(200, {"start": a, "end": b, "min": mins, "max": maxs})
+            if u.path == "/api/misses":
+                pid = q.get("id")
+                return self.send(200, [m for m in read_misses() if not pid or m["video"] == pid])
             if u.path == "/subs":
                 return self.send(200, (SUBS / "review.html").read_bytes(), "text/html; charset=utf-8")
             if u.path.startswith("/subs/") and u.path[6:] in SUBS_FILES:
@@ -110,7 +185,8 @@ class Handler(BaseHTTPRequestHandler):
                 for d in sorted(MEDIA.glob("*/swears.json")):
                     meta = MEDIA / f"{d.parent.name}.txt"  # "title|seconds"
                     title = meta.read_text().split("|")[0] if meta.exists() else d.parent.name
-                    items.append({"id": d.parent.name, "title": title})
+                    items.append({"id": d.parent.name, "title": title, "final": (d.parent / "final.mp4").exists(),
+                                  "original": (MEDIA / f"{d.parent.name}.video.mp4").exists()})
                 return self.send(200, items)
             if u.path == "/api/project":
                 p = project(q["id"])
@@ -168,6 +244,24 @@ class Handler(BaseHTTPRequestHandler):
                 if body["name"] in ("final.mp4", "final.wav") and f.exists():
                     subprocess.run(["open", "-R", str(f)])
                 return self.send(200, {"ok": True})
+            if u.path == "/api/misses":  # a swear that got through, from the review page
+                pid = safe_id(body["video"])
+                a, b = round(float(body["start"]), 3), round(float(body["end"]), 3)
+                word = str(body.get("word", "")).strip()
+                if not word or not b > a:
+                    return self.send(400, {"error": "needs what was said and an end after the start"})
+                items = read_misses()
+                items.append({"id": uuid.uuid4().hex[:10], "video": pid, "start": a, "end": b, "word": word,
+                              "kind": body.get("kind") if body.get("kind") in ("missed", "leftover", "other") else "missed",
+                              "note": str(body.get("note", "")).strip(), "added": time.strftime("%Y-%m-%d %H:%M"), "by": "review page"})
+                write_misses(items)
+                return self.send(200, [m for m in items if m["video"] == pid])
+            if u.path == "/api/misses/delete":
+                items = read_misses()
+                gone = [m for m in items if m["id"] == body["mid"]]
+                write_misses([m for m in items if m["id"] != body["mid"]])
+                pid = gone[0]["video"] if gone else None
+                return self.send(200, [m for m in read_misses() if m["video"] == pid])
             if u.path == "/api/presets":
                 path = presets_path(body["id"])
                 pr = json.loads(path.read_text()) if path.exists() else {}

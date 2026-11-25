@@ -208,11 +208,13 @@ class Engine:
             condition_on_previous_text=False,
             vad_filter=False,
         )
+        from swearcheck import uncensor  # Whisper's "f***" -> "fuck" (swearcheck.py)
+
         words, text = [], []
         for s in segs:
-            text.append(s.text)
+            text.append(uncensor(s.text))
             for w in s.words or []:
-                words.append({"text": w.word, "start": round(offset + w.start, 3), "end": round(offset + w.end, 3)})
+                words.append({"text": uncensor(w.word), "start": round(offset + w.start, 3), "end": round(offset + w.end, 3)})
         return words, "".join(text)
 
     async def transcribe(self, samples, offset):

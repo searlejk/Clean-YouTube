@@ -42,6 +42,24 @@ companion/.venv/bin/python companion/offline.py media/VIDEO_ID.webm   # ~2½ min
 companion/.venv/bin/python companion/editor_server.py                 # then open http://127.0.0.1:47824
 ```
 
+Or the whole thing in one command, from a link to a finished clean video
+(`media/<id>/final.mp4`) with every swear replaced by its auto-fitted stand-in;
+`--from`/`--to` take only part of the video. The project opens in the editor
+afterwards for tweaking; timings and the per-swear check are saved to
+`media/<id>/pipeline.json`:
+
+```sh
+companion/.venv/bin/python companion/make_clean_video.py "https://www.youtube.com/watch?v=VIDEO_ID" [--from 2:40 --to 7:40]
+```
+
+**Report swears that got through:** http://127.0.0.1:47824/review plays a
+finished video (finished or original sound). Press M when you hear a swear,
+drag the red box's edges over it on the waveform, type what was said and
+submit; reports go to `training/misses.jsonl` (see `training/README.md`), and
+`companion/tests/misses_check.py` measures how many of them the pipeline
+catches. Green marks are what the pipeline replaced; yellow ones are what its
+second detector suspected but Whisper didn't confirm.
+
 Per swear: play the original and the substitute in context; switch on/off
 and adjust the voice reference (length or hand-picked stretches of their
 speech), pitch, tone match, loudness, quality (steps) and timing; change the
@@ -70,7 +88,11 @@ undoes it.
 
 Models (in `companion/models`, downloaded by `install.sh`): Kim_Vocal_2
 (voice separation, 67 MB), wav2vec2-base-960h (word alignment, 378 MB) and
-WeSpeaker ResNet34 (who's speaking, 27 MB);
+WeSpeaker ResNet34 (who's speaking, 27 MB) and, for processed videos,
+Meta's wav2vec2-lv-60-espeak-cv-ft (phoneme recognizer that hears where each
+swear's first and last sounds really are, 1.26 GB, `companion/phonemes.py`;
+download with `huggingface_hub.snapshot_download("facebook/wav2vec2-lv-60-espeak-cv-ft",
+local_dir="companion/models/wav2vec2-lv-60-espeak-cv-ft")`);
 the Whisper models go to the Hugging Face cache.
 
 ## IndexTTS2 (editor only, optional)

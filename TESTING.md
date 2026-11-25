@@ -9,6 +9,39 @@ arrow) and check the version number shown matches the one below.
 
 ---
 
+## Review page: report swears that got through
+
+- [ ] **Report a swear.** Run `companion/.venv/bin/python companion/editor_server.py`,
+      open http://127.0.0.1:47824/review, pick a video, play it, press M right
+      after a swear, drag the red box's left/right edges over it, type what
+      was said, Submit. It should appear red on the bar under the video and in
+      the list; ✕ twice deletes it.
+- [ ] **Finished / Original** switch keeps the same spot in the video.
+
+## Joe Rogan: Roman Emperor Nero (whole 7:51 clip)
+
+- [ ] **Watch `media/WJhCrJ_JLuk/final.mp4`.** Stand-ins are now the shortest
+      word for the meaning, and each swear is cut from where the phoneme model
+      hears its first sound (the "f", "sh", "d") to its last ("k", "t",
+      "ng"). Listen for any leftover start or end of a swear, and for cuts
+      that clip the word before or after. 6:27 ("what the f***?", mumbled)
+      may still be heard.
+
+## One-command clean video (Gordon Ramsay, Boiling Point 2:40–7:40)
+
+- [ ] **Watch the finished video.** Open
+      `media/p1X11aLACso-160-460/final.mp4` and watch it through. Every swear
+      should be replaced by a stand-in in the speaker's voice, with no leftover
+      "f"/"sh". Note each spot that still swears, sounds robotic, or covers a
+      real word (time + what you heard).
+- [ ] **Remade with IndexTTS2 + local voice (Nov 25).** At 0:25 the "f***ing"
+      Whisper had skipped is now replaced; at 0:27 and 0:34 "arsehole" is
+      replaced; 0:43–1:02 stand-ins should sound like Ramsay (not high-pitched),
+      with his shouting delivery. Note any that still sound like someone else.
+- [ ] **Then tweak in the editor.** Open the project in the editor, fix the
+      worst ones and press Export: the new `final.mp4` should have your fixes.
+      Running `make_clean_video.py` again keeps your edits (`edits.json`).
+
 ## Editor · Blend, merged speakers, export (Smash Bros. OSHA video)
 
 - [ ] **Blend.** Open the OSHA video, 4:30 "no f***ing clue" → "stinking",

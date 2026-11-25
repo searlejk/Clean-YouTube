@@ -93,6 +93,7 @@
   <button id="b-export" class="primary" title="Make the whole video with every swear replaced as set here (swears you haven't touched use the auto-fit)">Export finished video</button>
   <span id="export-status" class="info"></span>
   <select id="project"></select>
+  <a class="info" href="/review" title="Watch a finished video and report swears that got through">Report missed swears →</a>
 </header>
 <main>
   <div id="list"></div>
@@ -130,7 +131,7 @@ function lengthOf(sw, engine, text) {
   const k = engine + '|' + sw.speaker + '|' + text.toLowerCase().trim();
   return k in measured ? measured[k] : naturalSeconds(text);
 }
-// Deterministic auto-fit (substitutes/fit.js): word by meaning, longest
+// Deterministic auto-fit (substitutes/fit.js): word by meaning, shortest
 // that fits between the neighbouring words, placed there, time = its length.
 function autoFit(i, s, onlyWord) {
   const sw = P.swears[i];
@@ -288,7 +289,7 @@ function render() {
     <div class="dial"><span>Take extra time from</span>
       <div class="seg" id="take">${['before', 'both', 'after'].map((k) => `<button data-take="${k}" class="${settings.take === k ? 'on' : ''}">${k === 'both' ? 'both sides' : 'words ' + k}</button>`).join('')}</div>
       <button id="auto-time" title="Give it exactly the time it needs at this speed">Auto</button></div>
-    <div class="bar" style="margin:4px 0"><button id="b-fit" title="Pick the stand-in by meaning, the longest that fits between the words around it, and place it there">Auto-fit</button>
+    <div class="bar" style="margin:4px 0"><button id="b-fit" title="Pick the stand-in by meaning, the shortest one for that meaning, and place it between the words around it">Auto-fit</button>
       <button id="b-fit-word" title="Keep the word typed above; move it and set its time so it fits between the words">Fit this word</button>
       <label><input type="checkbox" id="autofit" ${autoFitOn ? 'checked' : ''}> auto-fit when I open a swear</label></div>
     <div class="info" id="fit-note">${fitNote}</div>

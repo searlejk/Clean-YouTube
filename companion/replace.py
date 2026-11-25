@@ -151,7 +151,7 @@ class Replacer:
         if prompt is None:
             result["why"] = "no voice sample for this speaker yet" if speaker is not None else "speaker unknown"
         else:
-            say = say or "fiddlesticks"
+            say = say or "shoot"
             span = max(0.05, word_end - word_start)
             room = max(span, (room_end or word_end) - word_start)
             # Its natural length, at least most of the swear, never past the pause.

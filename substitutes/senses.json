@@ -1,5 +1,5 @@
 {
- "_about": "How each swear is used, and what to say instead of the swear word itself. subs: shortest first; the filter uses the longest that fits the time. {} takes the swear's ending (goof{} -> goofing / goofed / goofs). \"rotate\": take turns between the stand-ins. A rule in map.json can give its own stand-ins for a wording.",
+ "_about": "How each swear is used, and what to say instead of the swear word itself. subs: shortest first; the filter uses the shortest (all of them suit the sense). {} takes the swear's ending (goof{} -> goofing / goofed / goofs). \"rotate\": take turns between the stand-ins. A rule in map.json can give its own stand-ins for a wording.",
  "senses": [
   {
    "id": "fuck.you",

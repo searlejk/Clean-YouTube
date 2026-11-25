@@ -9,6 +9,9 @@
     'ass',
     'asses',
     'asshole*',
+    'arse',
+    'arses',
+    'arsehole*',
     'jackass*',
     'dumbass*',
     'bastard*',
@@ -40,9 +43,9 @@
   // Single words: first matching pattern wins (lowercase, * = anything).
   const FUNNY_WORDS = [
     ['motherfuck*', 'mother trucker'], ['fucking', 'flipping'], ['fuckin', 'flippin'], ['fucked', 'flipped'],
-    ['fucker*', 'fudge nugget'], ['*fuck*', 'fiddlesticks'],
+    ['fucker*', 'fudge nugget'], ['*fuck*', 'fudge'],
     ['bullshit*', 'baloney'], ['horseshit*', 'horse feathers'], ['shitty', 'poopy'], ['shit*', 'poop'],
-    ['bitches', 'biscuits'], ['bitch*', 'biscuit'], ['asshole*', 'butthead'], ['jackass*', 'jackalope'],
+    ['bitches', 'biscuits'], ['bitch*', 'biscuit'], ['asshole*', 'butthead'], ['arsehole*', 'butthead'], ['arses', 'bums'], ['arse', 'bum'], ['jackass*', 'jackalope'],
     ['dumbass*', 'doofus'], ['asses', 'booties'], ['ass', 'booty'], ['bastard*', 'buttercup'],
     ['goddamn*', 'gosh darn'], ['goddam*', 'gosh darn'], ['damn*', 'dagnabbit'], ['hell', 'heck'],
     ['dickhead*', 'doofus'], ['dick*', 'doofus'], ['cocksucker*', 'rascal'], ['cock*', 'rooster'],
@@ -56,7 +59,7 @@
     [['holy', 'shit*'], [null, 'guacamole']],
     [['holy', 'fuck*'], [null, 'moly']],
     [['oh', 'shit*'], [null, 'snap']],
-    [['oh', 'fuck*'], [null, 'fiddlesticks']],
+    [['oh', 'fuck*'], [null, 'fudge']],
     [['fuck*', 'off'], ['get', 'out']],
     [['fuck', 'you'], ['bite', 'me']],
     [['shut', 'the', 'fuck', 'up'], [null, 'your', 'pie', 'hole']],
@@ -117,7 +120,7 @@
     'tiny.en': { label: 'Whisper tiny', timestampLag: { start: 0.25, end: -0.05 } },
   };
 
-  const SETTINGS_VERSION = 3;
+  const SETTINGS_VERSION = 4;
 
   root.PF = { DEFAULTS, DEFAULT_WORDS, DEFAULT_ALLOW, FUNNY_WORDS, FUNNY_PHRASES, MODELS, COMPANION_MODELS, SETTINGS_VERSION };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

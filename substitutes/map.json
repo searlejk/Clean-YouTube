@@ -30,7 +30,7 @@
    "default": "bitch.insult"
   },
   "ass": {
-   "token": "ass|asses|assed|asshole\\w*|dumbass\\w*|jackass\\w*|badass\\w*|kickass\\w*|smartass\\w*",
+   "token": "ass|asses|assed|asshole\\w*|arse|arses|arsed|arsehole\\w*|dumbass\\w*|jackass\\w*|badass\\w*|kickass\\w*|smartass\\w*",
    "default": "ass.body"
   },
   "dick": {
@@ -525,7 +525,7 @@
   {
    "root": "ass",
    "sense": "ass.person",
-   "pat": "S=asshole\\w*|jackass\\w*|smartass\\w*"
+   "pat": "S=asshole\\w*|arsehole\\w*|jackass\\w*|smartass\\w*"
   },
   {
    "root": "ass",

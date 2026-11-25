@@ -1,0 +1,4 @@
+{
+ "_about": "Stand-ins that must never be said, anywhere (settings.js, senses.json, map.json, filter.js, the companion). Checked by substitutes/check-never.js.",
+ "never": ["fiddlesticks", "fiddlestick"]
+}

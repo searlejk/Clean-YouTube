@@ -22,6 +22,19 @@
     return /[a-z0-9]/.test(form) && /\*/.test(form);
   }
 
+  // The swear a pre-censored word stands for ("f***" -> "fuck", "f******" ->
+  // "fucking"): each * is one letter, first fitting form wins. Same lists as
+  // companion/swearcheck.py uncensor(); used to pick the right stand-in.
+  const ROOTS = ['motherfuck', 'fuck', 'bullshit', 'shit', 'bitch', 'asshole', 'ass', 'goddamn', 'damn', 'bastard',
+    'arsehole', 'arse', 'dickhead', 'dick', 'piss', 'cunt', 'cock', 'crap', 'hell', 'whore', 'slut', 'prick', 'twat', 'wanker'];
+  const ENDINGS = ['', 's', 'ing', 'er', 'in', 'ed', 'ers', 'es', 'y', 'ty', 'ting', 'ter', 'ters', 'ted', 'head', 'hole', 'holes'];
+  const FORMS = ROOTS.flatMap((r) => ENDINGS.map((e) => r + e));
+  function uncensor(form) {
+    if (!looksCensored(form)) return form;
+    const re = new RegExp('^' + form.split('').map((c) => (c === '*' ? '[a-z]' : c.replace(/[^a-z0-9]/g, '\\$&'))).join('') + '$');
+    return FORMS.find((f) => re.test(f)) || form;
+  }
+
   function patternToRegex(pattern) {
     const clean = String(pattern)
       .toLowerCase()
@@ -152,7 +165,7 @@
     return _re.get(p);
   }
   function funnyReplacement(words, m, phrases, singles) {
-    const norm = (w) => normalizeToken(w.text);
+    const norm = (w) => normalizeToken(w.text).map(uncensor);
     const i = words.findIndex((w) => Math.abs(w.start - m.start) < 0.02);
     if (i >= 0) {
       for (const [pat, say] of phrases || []) {
@@ -173,13 +186,13 @@
       }
     }
     const text = (m.text || '').toLowerCase();
-    const tokens = text.split(/\s+/).flatMap((t) => normalizeToken(t));
+    const tokens = text.split(/\s+/).flatMap((t) => normalizeToken(t)).map(uncensor);
     for (const [p, say] of singles || []) {
       if (tokens.some((t) => _pat(p)?.test(t))) return { start: m.start, end: m.end, say };
     }
-    return { start: m.start, end: m.end, say: 'fiddlesticks' };
+    return { start: m.start, end: m.end, say: 'shoot' };
   }
 
-  root.PFFilter = { normalizeToken, patternToRegex, compileWordList, findMatches, findAllowed, funnyReplacement };
+  root.PFFilter = { normalizeToken, uncensor, patternToRegex, compileWordList, findMatches, findAllowed, funnyReplacement };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.PFFilter;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

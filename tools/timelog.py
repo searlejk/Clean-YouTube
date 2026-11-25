@@ -5,6 +5,10 @@ Logs when you send Claude a message and when Claude finishes replying, and
 turns that into time spent:
 
   * Claude working:  from your message until Claude's reply is finished.
+  * Processing:      model runs (video processing, making stand-ins, export)
+                     logged by companion/offline.py and make_clean_video.py,
+                     counted only where Claude wasn't working anyway (a run
+                     that keeps going after Claude's reply).
   * You:             the gap until your next message. Gaps up to
                      AUTO_GAP_MINUTES count automatically (reading, typing,
                      trying things). Longer gaps are only counted once you say
@@ -15,6 +19,7 @@ Commands
   stop                    Stop hook: log that Claude finished (reads hook JSON on stdin)
   answer MINUTES [--gap N]  record how many minutes of a long gap you worked
                           (default: the most recent unanswered gap; N from `report`)
+  processing START END WHAT  log a model run (ISO times; called by the pipeline)
   report                  print totals per day and list unanswered gaps
   backfill TRANSCRIPT     rebuild a past session from a Claude Code transcript (.jsonl);
                           safe to re-run, it replaces that session's backfilled events
@@ -91,7 +96,9 @@ def timeline(events, at=None):
     turns, gaps = [], []
     for i, p in enumerate(prompts):
         nxt = prompts[i + 1] if i + 1 < len(prompts) else None
-        done = [s for s in stops if s >= p and (nxt is None or s < nxt)]
+        # A stop logged at the very moment of this prompt closes the turn before it
+        # (a message sent while Claude was working), not this one.
+        done = [s for s in stops if s > p and (nxt is None or s < nxt)]
         if done:
             end, finished = max(done), True
         else:
@@ -202,24 +209,62 @@ def cmd_answer(args):
           f"{local(gap['start'])} → {local(gap['end'])}.")
 
 
+def processing_outside(events, turns):
+    """Model-run intervals minus the time Claude was working anyway: [(start, end)]."""
+    runs = sorted((parse(e['start']), parse(e['end'])) for e in events if e['event'] == 'processing')
+    merged = []
+    for a, b in runs:  # union of overlapping runs (offline.py inside make_clean_video.py)
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    busy = sorted((t['start'], t['end']) for t in turns)
+    out = []
+    for a, b in merged:
+        pieces = [(a, b)]
+        for c, d in busy:
+            nxt = []
+            for x, y in pieces:
+                if d <= x or c >= y:
+                    nxt.append((x, y))
+                    continue
+                if c > x:
+                    nxt.append((x, c))
+                if d < y:
+                    nxt.append((d, y))
+            pieces = nxt
+        out += pieces
+    return out
+
+
+def cmd_processing(args):
+    a, b = parse(args.start), parse(args.end)
+    if b > a:
+        append({'ts': iso(b), 'event': 'processing', 'start': iso(a), 'end': iso(b), 'what': args.what})
+
+
 def cmd_report(_args):
-    turns, gaps = timeline(load())
+    events = load()
+    turns, gaps = timeline(events)
     if not turns:
         print('No time logged yet.')
         return
-    days = defaultdict(lambda: {'claude': 0.0, 'you': 0.0})
+    days = defaultdict(lambda: {'claude': 0.0, 'proc': 0.0, 'you': 0.0})
     for t in turns:
         days[t['start'].astimezone().date()]['claude'] += (t['end'] - t['start']).total_seconds() / 60
+    for a, b in processing_outside(events, turns):
+        days[a.astimezone().date()]['proc'] += (b - a).total_seconds() / 60
     for g in gaps:
         days[g['start'].astimezone().date()]['you'] += g['worked']
 
-    print(f"{'Day':<16}{'Claude working':>16}{'You':>14}{'Total':>14}")
-    tc = ty = 0.0
+    print(f"{'Day':<16}{'Claude working':>16}{'Processing':>14}{'You':>14}{'Total':>14}")
+    tc = tp = ty = 0.0
     for day in sorted(days):
-        c, y = days[day]['claude'], days[day]['you']
-        tc, ty = tc + c, ty + y
-        print(f"{day.strftime('%a %b %-d'):<16}{fmt(c):>16}{fmt(y):>14}{fmt(c + y):>14}")
-    print(f"{'All time':<16}{fmt(tc):>16}{fmt(ty):>14}{fmt(tc + ty):>14}")
+        c, pr, y = days[day]['claude'], days[day]['proc'], days[day]['you']
+        tc, tp, ty = tc + c, tp + pr, ty + y
+        print(f"{day.strftime('%a %b %-d'):<16}{fmt(c):>16}{fmt(pr):>14}{fmt(y):>14}{fmt(c + pr + y):>14}")
+    print(f"{'All time':<16}{fmt(tc):>16}{fmt(tp):>14}{fmt(ty):>14}{fmt(tc + tp + ty):>14}")
+    print('(Processing = model runs while Claude wasn\'t working: it can overlap time you worked.)')
     if turns and not turns[-1]['finished']:
         print('(The latest turn is still running; its time so far is included.)')
 
@@ -287,8 +332,13 @@ def main():
     sub.add_parser('report')
     b = sub.add_parser('backfill')
     b.add_argument('transcript')
+    pr = sub.add_parser('processing')
+    pr.add_argument('start')
+    pr.add_argument('end')
+    pr.add_argument('what')
     args = ap.parse_args()
-    {'prompt': cmd_prompt, 'stop': cmd_stop, 'answer': cmd_answer, 'report': cmd_report, 'backfill': cmd_backfill}[args.cmd](args)
+    {'prompt': cmd_prompt, 'stop': cmd_stop, 'answer': cmd_answer, 'report': cmd_report, 'backfill': cmd_backfill,
+     'processing': cmd_processing}[args.cmd](args)
 
 
 if __name__ == '__main__':

@@ -7,8 +7,9 @@
 //   2. The free time is from the end of the word before to the start of the
 //      word after (the swear's own time plus any pause on either side), so no
 //      other word is covered.
-//   3. The longest stand-in that fits there at its natural pace is used; if
-//      none does, the shortest. It's placed over the swear, moved earlier
+//   3. The shortest stand-in for that meaning is used (the sense's list holds
+//      only words that make sense there; shorter ones disturb the sentence
+//      least and are said at a natural pace). It's placed over the swear, moved earlier
 //      into the pause before when it would run into the next word.
 //   4. The time given is exactly what the word needs. Only if even the
 //      shortest stand-in doesn't fit is it sped up (up to MAX_SPEED), and
@@ -79,8 +80,8 @@
     const g1 = Math.max(b, Math.min(after, b + MAX_PAUSE_USE));
     const room = g1 - g0;
 
-    const byLen = list.map((t) => ({ t, len: lengthOf(t) })).sort((x, y) => y.len - x.len);
-    let pick = byLen.find((c) => c.len <= room);
+    const byLen = list.map((t) => ({ t, len: lengthOf(t) })).sort((x, y) => x.len - y.len); // shortest first
+    let pick = byLen[0].len <= room ? byLen[0] : null;
     const out = { sense, span: [round(a), round(b)], room: round(room), options: byLen.map((c) => c.t) };
     if (pick) {
       const place = Math.min(Math.max(a, g0), g1 - pick.len); // over the swear, earlier if it would run on
@@ -88,7 +89,7 @@
       return Object.assign(out, { say: pick.t, place: round(at), allowed: round(Math.min(pick.len + 0.02, g1 - at)), speed: 1, fits: true,
         note: `“${pick.t}” fits in the ${room.toFixed(2)} s between the words` });
     }
-    pick = byLen[byLen.length - 1];
+    pick = byLen[0];
     const speed = Math.min(MAX_SPEED, Math.ceil((pick.len / room) * 100) / 100);
     const len = pick.len / speed;
     return Object.assign(out, { say: pick.t, place: round(g0), allowed: round(len <= room ? Math.min(len + 0.02, room) : len), speed, fits: len <= room + 0.01,

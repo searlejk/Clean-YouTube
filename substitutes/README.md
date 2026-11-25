@@ -5,8 +5,8 @@ The same swear means different things: "fuck off" (go away), "fuck yeah"
 different stand-in, and none of them should be a tired "frick".
 
 - `senses.json`: every way each swear is used (its *sense*), with stand-ins
-  for it, **shortest first**. The filter uses the longest stand-in that fits
-  the time it has, so "guacamole" comes out only when there's room.
+  for it, **shortest first**. Every stand-in in a sense's list makes sense
+  there, and the filter uses the shortest one, which fits the time best.
 - `generate.py`: makes labelled example sentences for every sense with a
   small local language model (Qwen3-4B, 4-bit, on the Mac GPU; free and
   offline, no API tokens). Contexts (gamers, cooks, podcasts, comments…) are
@@ -18,8 +18,8 @@ different stand-in, and none of them should be a tired "frick".
   repeating the word before it ("oh" + "oh snap" → "snap").
 - `fit.js`: fits the stand-in into the time around the swear the way it's
   done by hand in the editor: the free time is from the end of the word
-  before to the start of the word after; the longest stand-in that fits there
-  at its natural pace is used (else the shortest, sped up at most 1.35×); it's
+  before to the start of the word after; the shortest stand-in for the sense is
+  used (sped up at most 1.35× if even that doesn't fit); it's
   placed over the swear, moved into the pause before if it would run into the
   next word, and given exactly the time it needs. Rules can swap words around
   the swear too ("what the fuck's going on" → "what is going on"). The editor

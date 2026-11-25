@@ -50,7 +50,7 @@ import soundfile
 SR = 48000
 DEFAULTS = {
     "say": None,
-    "ref_on": True, "ref_seconds": 6.0, "ref_pieces": None,
+    "ref_on": True, "ref_seconds": 6.0, "ref_pieces": None, "ref_local": True,
     "pitch_on": False, "pitch": 0.0,
     "tone_on": False, "tone": 0.7,
     "loud_on": True, "loud_db": 0.0,
@@ -140,9 +140,66 @@ class Project:
         return _resample(np.concatenate(audio), SR, 24000), text, pieces
 
 
+LOCAL_SIM = 0.5  # voice-fingerprint similarity to the swear's own breath (diarize.SAME is 0.55)
+
+
+def local_pieces(project, sw, seconds=6.0, reach=12.0):
+    """The voice to clone for one swear: speech right around it by whoever
+    says it. Speaker labels can lump several people together (a reality show
+    with shouting chefs came out as one "speaker"), so a per-speaker sample
+    can be someone else entirely: stand-ins came out too high and in the
+    wrong voice. Here the stretch said in the same breath as the swear is the
+    anchor, and other stretches within `reach` s join only if their voice
+    fingerprint (WeSpeaker) matches it. Nearest first, up to `seconds`.
+    Returns [[start, end], ...] or None (then the speaker's sample is used)."""
+    from diarize import Embedder
+
+    s0, s1 = sw["start"], sw["end"]
+    runs, cur = [], []
+    for w in project.words:
+        if w["end"] < s0 - reach or w["start"] > s1 + reach:
+            continue
+        if w["start"] < s1 + 0.02 and w["end"] > s0 - 0.02:  # the swear itself is never cloned
+            if cur:
+                runs.append(cur)
+            cur = []
+            continue
+        if cur and w["start"] - cur[-1]["end"] > 0.35:
+            runs.append(cur)
+            cur = []
+        cur.append(w)
+    if cur:
+        runs.append(cur)
+    runs = [(r[0]["start"], r[-1]["end"]) for r in runs if r[-1]["end"] - r[0]["start"] >= 0.4]
+    if not runs:
+        return None
+    dist = lambda r: max(0.0, s0 - r[1], r[0] - s1)  # noqa: E731
+    runs.sort(key=dist)
+    emb = Embedder.shared()
+
+    def fp(a, b):
+        return emb.embed(_resample(project.slice("vocals", a, b).mean(axis=0), SR, 16000))
+
+    near = [r for r in runs if dist(r) < 0.6] or runs[:1]
+    anchor = fp(min([s0] + [r[0] for r in near]), max([s1] + [r[1] for r in near]))
+    picked, tot = [], 0.0
+    for r in runs:
+        if tot >= seconds:
+            break
+        if dist(r) >= 0.6:  # not in the same breath: must sound like the same person
+            e = fp(*r)
+            if anchor is None or e is None or float(e @ anchor) < LOCAL_SIM:
+                continue
+        picked.append([round(r[0], 3), round(r[1], 3)])
+        tot += r[1] - r[0]
+    return sorted(picked) if tot >= 2.0 else None
+
+
 def swear_edges(project, start, end):
     """Where the swear's sound really starts and ends (its "f"/"sh" before the
-    vowel, a final "k"): swearcheck.sound_edges on the voice track."""
+    vowel, a final "k") by energy alone (swearcheck.sound_edges). render()
+    uses the phoneme model's edges from swears.json instead where the span is
+    the swear's own; this is for words a rule swaps in addition."""
     from swearcheck import BACK_S, FWD_S, sound_edges
 
     t0 = max(0.0, start - BACK_S)
@@ -311,6 +368,10 @@ class Editor:
         self.blenders = {}  # (project, swear span) -> Blender (measurements)
         self.checks = {}  # word key -> what Whisper heard in the kept take
         self.asr = None
+        self.local = {}  # (project, swear start, end) -> local_pieces
+        # The editor stops IndexTTS2 after each Generate (~9 GB idle); a
+        # whole-video run (make_clean_video.py) keeps it loaded between swears.
+        self.keep_index = False
 
     def make_room(self, need_gb, keep, force=False):
         """The Mac has 16 GB: OmniVoice (~5 GB) and IndexTTS2 (~8 GB) can't
@@ -419,10 +480,22 @@ class Editor:
         w48, score, h, n = best
         return w48, {"heard": h, "score": round(score, 2), "takes": n, "ok": score >= 0.8}
 
-    def natural_word(self, project, spk, s, say):
+    def ref_pieces(self, project, sw, s):
+        """Hand-picked pieces if set, else the speech around this swear by the
+        same voice (local_pieces), else None (the speaker's sample)."""
+        if s["ref_on"] and s["ref_pieces"]:
+            return s["ref_pieces"]
+        if not s.get("ref_local", True) or sw is None:
+            return None
+        k = (str(project.dir), round(sw["start"], 3), round(sw["end"], 3))
+        if k not in self.local:
+            self.local[k] = local_pieces(project, sw, s["ref_seconds"] if s["ref_on"] else 6.0)
+        return self.local[k]
+
+    def natural_word(self, project, spk, s, say, sw=None):
         """The substitute in the speaker's voice at its natural pace (made
         once per word/voice/quality and kept), or (None, why)."""
-        ref, text, pieces = project.reference(spk, s["ref_seconds"] if s["ref_on"] else 6.0, s["ref_pieces"] if s["ref_on"] else None)
+        ref, text, pieces = project.reference(spk, s["ref_seconds"] if s["ref_on"] else 6.0, self.ref_pieces(project, sw, s))
         if ref is None or not text:
             return None, "no voice sample for this speaker", None
         key = (str(project.dir), spk, tuple(map(tuple, pieces)))
@@ -437,12 +510,14 @@ class Editor:
         ref_info = {"pieces": pieces, "seconds": round(sum(b - a for a, b in pieces), 2), "text": text}
         return self.words[wkey], {"steps": steps, "made": made, "reference": ref_info, "check": self.checks.get(wkey)}, key
 
-    def styled_word(self, project, spk, sw, s, say):
+    def styled_word(self, project, spk, sw, s, say, voice_only=False):
         """The substitute restyled by IndexTTS2: OmniVoice says the whole
         sentence with the substitute in it (that's the voice), IndexTTS2 says
         the sentence again in that voice with the emotion of the original
         sentence, and the substitute is cut out of it by forced alignment.
-        Returns (word 48 kHz, info, sentence 48 kHz) or (None, why, None)."""
+        Returns (word 48 kHz, info, sentence 48 kHz) or (None, why, None).
+        voice_only: just make step 1's OmniVoice voice (so a whole-video run
+        can make every voice first, then unload OmniVoice for IndexTTS2)."""
         import hashlib
         import re
         import voice_clone as V
@@ -456,7 +531,7 @@ class Editor:
         after = " ".join(w["text"] for w in W[b + 1:hi + 1]).strip()
         text = " ".join(x for x in (before, say, after) if x)
         text = re.sub(r"\s+", " ", text)
-        ref, rtext, pieces = project.reference(spk, s["ref_seconds"] if s["ref_on"] else 6.0, s["ref_pieces"] if s["ref_on"] else None)
+        ref, rtext, pieces = project.reference(spk, s["ref_seconds"] if s["ref_on"] else 6.0, self.ref_pieces(project, sw, s))
         if ref is None or not rtext:
             return None, "no voice sample for this speaker", None
         key = (str(project.dir), spk, tuple(map(tuple, pieces)))
@@ -484,6 +559,8 @@ class Editor:
             finally:
                 V.NUM_STEP = old
             soundfile.write(spk_path, omni, osr)
+        if voice_only:
+            return spk_path, {}, None
         # 2. The original sentence (separated voice) for its emotion.
         t0, t1 = W[lo]["start"], W[hi]["end"]
         emo_path = cache / f"emo-{hashlib.sha1(f'{t0:.3f}-{t1:.3f}'.encode()).hexdigest()[:12]}.wav"
@@ -506,7 +583,8 @@ class Editor:
         finally:
             # Never leave ~9 GB sitting idle on a 16 GB Mac: shut it down after
             # each use (next IndexTTS2 Generate loads it again, ~40 s).
-            self.index.stop()
+            if not self.keep_index:
+                self.index.stop()
         sent, isr = soundfile.read(out_path, dtype="float32", always_2d=True)
         sent = sent.mean(axis=1)
         # 4. Find the substitute in it.
@@ -574,7 +652,7 @@ class Editor:
             else:
                 info.update(extra)
         else:
-            raw, extra, _ = self.natural_word(project, spk, s, say)
+            raw, extra, _ = self.natural_word(project, spk, s, say, sw)
             if raw is None:
                 info["why"] = extra
             else:
@@ -586,6 +664,11 @@ class Editor:
         we = gs + word_len
         info.update(gap=[round(gs, 3), round(ge, 3)], natural=round(natural, 3), word=round(word_len, 3), overrun=overrun)
         cut0, cut1 = swear_edges(project, start, end)  # the swear's whole sound, "f" included
+        own = project.swears[index]  # edges heard by the phoneme model at processing (offline.py)
+        if own.get("soundStart") is not None and abs(start - own["start"]) < 0.002:
+            cut0 = own["soundStart"]
+        if own.get("soundEnd") is not None and abs(end - own["end"]) < 0.002:
+            cut1 = own["soundEnd"]
         info["cut"] = [round(cut0, 3), round(cut1, 3)]
         cover0, cover1 = min(gs, cut0), max(ge, cut1, we if raw is not None else ge)
         c0, c1 = max(0.0, cover0 - context), max(cover1, room_end) + context
@@ -658,6 +741,15 @@ class Editor:
         if base is not None:
             base[:, i0:i0 + out.shape[1]] = np.clip(out, -1, 1)
         return {"context": np.clip(out, -1, 1), "original": original, "word": word, "sentence": sentence, "info": info, "start": c0}
+
+
+def mux_video(video, wav, out):
+    """The video's picture with the cleaned audio (ffmpeg; picture copied, not re-encoded)."""
+    import subprocess
+
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-i", str(wav), "-map", "0:v:0", "-map", "1:a:0",
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out)], check=True)
+    return out
 
 
 def export(editor, project, edits, out_wav, progress=None):

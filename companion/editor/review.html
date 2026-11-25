@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report Missed Swears</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #fff; --text: #1d1d1f; --muted: #6b6b70; --line: #d9d9de; --accent: #2563eb;
+          --caught: #16a34a; --mine: #dc2626; --suspect: #d97706; --box: rgba(220, 38, 38, .22); --wave: #8a8a94; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151517; --panel: #1f1f23; --text: #ececf0; --muted: #9a9aa3; --line: #34343a; --accent: #60a5fa;
+            --caught: #22c55e; --mine: #f87171; --suspect: #fbbf24; --box: rgba(248, 113, 113, .25); --wave: #7c7c86; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, system-ui, sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  select, input, button, textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  video { width: 100%; max-height: 62vh; background: #000; border-radius: 10px; display: block; }
+  .seg button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  #overview { position: relative; height: 34px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; margin-top: 8px; overflow: hidden; }
+  #overview .m { position: absolute; top: 0; bottom: 0; min-width: 3px; opacity: .85; }
+  #overview .m.caught { background: var(--caught); top: 20px; }
+  #overview .m.suspect { background: var(--suspect); top: 10px; bottom: 14px; }
+  #overview .m.mine { background: var(--mine); bottom: 20px; }
+  #overview .head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
+  .legend { color: var(--muted); font-size: 13px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 12px; }
+  #detail { position: relative; height: 120px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; touch-action: none; user-select: none; }
+  #wave { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #box { position: absolute; top: 0; bottom: 0; background: var(--box); border: 2px solid var(--mine); border-radius: 4px; cursor: grab; }
+  #box .h { position: absolute; top: 0; bottom: 0; width: 16px; cursor: ew-resize; background: var(--mine); opacity: .55; }
+  #box .h.l { left: -2px; border-radius: 3px 0 0 3px; } #box .h.r { right: -2px; border-radius: 0 3px 3px 0; }
+  #dhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); opacity: .7; pointer-events: none; }
+  .times { font-variant-numeric: tabular-nums; }
+  input[type=number] { width: 96px; }
+  #word { min-width: 200px; }
+  #note { flex: 1; min-width: 200px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 6px 4px; border-top: 1px solid var(--line); font-size: 14px; }
+  th { color: var(--muted); font-weight: 500; border-top: 0; }
+  .muted { color: var(--muted); }
+  .err { color: var(--mine); }
+  a { color: var(--accent); }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Report swears that got through</h1>
+  <p class="sub">Watch the finished video. When you hear a swear, press <kbd>M</kbd> (or “Mark a swear here”), drag the red box over it, type what was said and submit. Every report is saved to <code>training/misses.jsonl</code>.</p>
+
+  <div class="row">
+    <select id="project"></select>
+    <span class="seg"><button id="w-final" class="on">Finished</button><button id="w-orig">Original</button></span>
+    <span id="status" class="muted"></span>
+  </div>
+
+  <video id="video" controls playsinline preload="auto"></video>
+  <div id="overview" title="Click to jump"><div class="head" id="ohead"></div></div>
+  <div class="legend">
+    <span><i style="background:var(--caught)"></i>replaced by the pipeline</span>
+    <span><i style="background:var(--suspect)"></i>pipeline suspected, didn’t replace</span>
+    <span><i style="background:var(--mine)"></i>your reports</span>
+  </div>
+
+  <div class="row">
+    <button id="mark" class="primary">Mark a swear here (M)</button>
+    <button id="back">⟲ 3 s</button>
+    <span class="muted times" id="now"></span>
+  </div>
+
+  <div class="panel" id="markpanel" hidden>
+    <div class="row" style="margin-top:0">
+      <b>Swear at</b>
+      <label>start <input type="number" id="a" step="0.01" min="0"></label>
+      <label>end <input type="number" id="b" step="0.01" min="0"></label>
+      <span class="muted times" id="len"></span>
+    </div>
+    <div id="detail"><canvas id="wave"></canvas><div id="dhead"></div><div id="box"><div class="h l"></div><div class="h r"></div></div></div>
+    <p class="muted" style="margin:4px 0 0;font-size:13px">Drag the box’s left or right edge to change where the swear starts or ends; drag the middle to move it.</p>
+    <div class="row">
+      <button id="playbox">▶ Play the box</button>
+      <button id="playaround">▶ Play with 1 s around</button>
+    </div>
+    <div class="row">
+      <input id="word" placeholder="What was said (e.g. ass)">
+      <select id="kind">
+        <option value="missed">Not replaced at all</option>
+        <option value="leftover">Part of it still heard</option>
+        <option value="other">Something else</option>
+      </select>
+      <input id="note" placeholder="Note (optional): who said it, what it sounded like">
+    </div>
+    <div class="row">
+      <button id="submit" class="primary">Submit</button>
+      <button id="cancel">Cancel</button>
+      <span id="formmsg" class="muted"></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <b>Your reports for this video</b>
+    <table><thead><tr><th>Time</th><th>Said</th><th>Kind</th><th>Note</th><th></th></tr></thead><tbody id="list"></tbody></table>
+    <p id="empty" class="muted">None yet.</p>
+  </div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const video = $('#video');
+let pid = null, which = 'final', data = { swears: [], suspects: [] }, mine = [], dur = 0;
+let box = null; // {a, b}
+let view = { t0: 0, t1: 1 }; // seconds shown in the detail strip
+let stopAt = null, raf = null, drag = null;
+const KINDS = { missed: 'Not replaced', leftover: 'Part still heard', other: 'Other' };
+const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+async function loadProjects() {
+  const list = (await api('/api/projects')).filter((p) => p.final);
+  $('#project').innerHTML = list.map((p) => `<option value="${p.id}">${p.title}</option>`).join('');
+  const want = new URLSearchParams(location.search).get('id');
+  if (want && list.some((p) => p.id === want)) $('#project').value = want;
+  if (list.length) loadProject($('#project').value);
+  else $('#status').textContent = 'No finished videos yet: run companion/make_clean_video.py first.';
+}
+
+async function loadProject(id) {
+  pid = id;
+  closeMark();
+  [data, mine] = await Promise.all([api('/api/review?id=' + encodeURIComponent(id)), api('/api/misses?id=' + encodeURIComponent(id))]);
+  setSource('final', 0);
+  renderList();
+}
+
+function setSource(w, t) {
+  which = w;
+  $('#w-final').classList.toggle('on', w === 'final');
+  $('#w-orig').classList.toggle('on', w === 'original');
+  const wasPaused = video.paused;
+  video.src = `/video?id=${encodeURIComponent(pid)}&which=${w}`;
+  video.addEventListener('loadedmetadata', () => {
+    dur = video.duration || 0;
+    video.currentTime = t || 0;
+    if (!wasPaused) video.play().catch(() => {});
+    renderOverview();
+    if (box) drawWave();
+  }, { once: true });
+}
+
+function renderOverview() {
+  const o = $('#overview');
+  o.querySelectorAll('.m').forEach((e) => e.remove());
+  if (!dur) return;
+  const add = (cls, a, b, title) => {
+    const e = document.createElement('div');
+    e.className = 'm ' + cls;
+    e.style.left = (100 * a / dur) + '%';
+    e.style.width = Math.max(0.15, 100 * (b - a) / dur) + '%';
+    e.title = title;
+    o.appendChild(e);
+  };
+  data.swears.forEach((s) => add('caught', s.soundStart ?? s.start, s.soundEnd ?? s.end, `${fmt(s.start)} ${s.swear} → ${s.say}`));
+  data.suspects.forEach((s) => add('suspect', s.start, s.end, `${fmt(s.start)} maybe “${s.word}”`));
+  mine.forEach((m) => add('mine', m.start, m.end, `${fmt(m.start)} you: ${m.word}`));
+}
+
+function tick() {
+  const t = video.currentTime;
+  $('#now').textContent = dur ? `${fmt(t)} / ${fmt(dur)}` : '';
+  if (dur) $('#ohead').style.left = (100 * t / dur) + '%';
+  if (box) {
+    const x = (t - view.t0) / (view.t1 - view.t0);
+    $('#dhead').style.display = x >= 0 && x <= 1 ? '' : 'none';
+    $('#dhead').style.left = (x * 100) + '%';
+  }
+  if (stopAt != null && t >= stopAt) { video.pause(); stopAt = null; }
+  raf = requestAnimationFrame(tick);
+}
+
+$('#overview').onclick = (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  if (dur) video.currentTime = Math.max(0, Math.min(dur, (e.clientX - r.left) / r.width * dur));
+};
+
+// --- marking -------------------------------------------------------------
+function mark() {
+  if (!pid || !dur) return;
+  video.pause();
+  const t = video.currentTime;
+  // You press after hearing it: put the box just before the playhead.
+  box = { a: Math.max(0, t - 0.8), b: Math.max(0.3, t - 0.2) };
+  $('#word').value = ''; $('#note').value = ''; $('#kind').value = 'missed'; $('#formmsg').textContent = '';
+  $('#markpanel').hidden = false;
+  fitView(true);
+  $('#word').focus();
+}
+function closeMark() { box = null; $('#markpanel').hidden = true; }
+
+function fitView(force) {
+  const pad = 1.5;
+  if (force || box.a < view.t0 + 0.2 || box.b > view.t1 - 0.2) {
+    view = { t0: Math.max(0, box.a - pad), t1: Math.min(dur || box.b + pad, box.b + pad) };
+    drawWave();
+  }
+  placeBox();
+}
+
+function placeBox() {
+  const w = view.t1 - view.t0;
+  $('#box').style.left = (100 * (box.a - view.t0) / w) + '%';
+  $('#box').style.width = (100 * (box.b - box.a) / w) + '%';
+  $('#a').value = box.a.toFixed(2);
+  $('#b').value = box.b.toFixed(2);
+  $('#len').textContent = `${(box.b - box.a).toFixed(2)} s · ${fmt(box.a)}`;
+}
+
+let waveReq = 0;
+async function drawWave() {
+  const c = $('#wave'), d = $('#detail');
+  const W = d.clientWidth, H = d.clientHeight, dpr = window.devicePixelRatio || 1;
+  c.width = W * dpr; c.height = H * dpr;
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const id = ++waveReq;
+  const v = { ...view };
+  let pk;
+  try { pk = await api(`/api/peaks?id=${encodeURIComponent(pid)}&which=${which}&start=${v.t0}&end=${v.t1}&n=${Math.round(W)}`); } catch (e) { return; }
+  if (id !== waveReq) return;
+  g.clearRect(0, 0, W, H);
+  const css = getComputedStyle(document.documentElement);
+  // second ticks
+  g.fillStyle = css.getPropertyValue('--muted'); g.font = '11px system-ui';
+  for (let s = Math.ceil(v.t0 * 2) / 2; s <= v.t1; s += 0.5) {
+    const x = (s - v.t0) / (v.t1 - v.t0) * W;
+    g.fillRect(x, H - (Number.isInteger(s) ? 10 : 5), 1, 10);
+    if (Number.isInteger(s)) g.fillText(fmt(s).replace(/\.00$/, ''), x + 3, H - 3);
+  }
+  g.fillStyle = css.getPropertyValue('--wave');
+  const peak = Math.max(0.05, ...pk.max.map(Math.abs), ...pk.min.map(Math.abs));
+  const mid = (H - 14) / 2;
+  pk.min.forEach((mn, i) => {
+    const x = i * W / pk.min.length;
+    const y1 = mid - pk.max[i] / peak * mid, y2 = mid - mn / peak * mid;
+    g.fillRect(x, y1, Math.max(1, W / pk.min.length), Math.max(1, y2 - y1));
+  });
+}
+
+// Drag: edges resize, middle moves.
+$('#box').addEventListener('pointerdown', (e) => {
+  const kind = e.target.classList.contains('l') ? 'l' : e.target.classList.contains('r') ? 'r' : 'move';
+  drag = { kind, x0: e.clientX, a0: box.a, b0: box.b, sPerPx: (view.t1 - view.t0) / $('#detail').clientWidth };
+  e.currentTarget.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+$('#box').addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const d = (e.clientX - drag.x0) * drag.sPerPx;
+  const MIN = 0.05;
+  if (drag.kind === 'l') box.a = Math.max(0, Math.min(drag.a0 + d, box.b - MIN));
+  else if (drag.kind === 'r') box.b = Math.min(dur, Math.max(drag.b0 + d, box.a + MIN));
+  else { const len = drag.b0 - drag.a0; box.a = Math.max(0, Math.min(dur - len, drag.a0 + d)); box.b = box.a + len; }
+  placeBox();
+});
+$('#box').addEventListener('pointerup', () => { drag = null; fitView(false); });
+$('#box').addEventListener('pointercancel', () => { drag = null; });
+// Click the waveform outside the box: jump the video there.
+$('#detail').addEventListener('pointerdown', (e) => {
+  if (e.target.closest('#box')) return;
+  const r = $('#detail').getBoundingClientRect();
+  video.currentTime = view.t0 + (e.clientX - r.left) / r.width * (view.t1 - view.t0);
+});
+$('#a').onchange = () => { box.a = Math.max(0, Math.min(+$('#a').value, box.b - 0.05)); fitView(false); };
+$('#b').onchange = () => { box.b = Math.min(dur, Math.max(+$('#b').value, box.a + 0.05)); fitView(false); };
+
+function playRange(a, b) { video.currentTime = a; stopAt = b; video.play().catch(() => {}); }
+$('#playbox').onclick = () => playRange(box.a, box.b);
+$('#playaround').onclick = () => playRange(Math.max(0, box.a - 1), box.b + 1);
+
+$('#submit').onclick = async () => {
+  const word = $('#word').value.trim();
+  if (!word) { $('#formmsg').innerHTML = '<span class="err">Type what was said first.</span>'; $('#word').focus(); return; }
+  $('#submit').disabled = true;
+  try {
+    mine = await api('/api/misses', { video: pid, start: box.a, end: box.b, word, kind: $('#kind').value, note: $('#note').value });
+    renderList(); renderOverview();
+    const t = box.b;
+    closeMark();
+    $('#status').textContent = `Saved “${word}” at ${fmt(t)}.`;
+    video.currentTime = t;
+  } catch (e) {
+    $('#formmsg').innerHTML = `<span class="err">Couldn’t save: ${e.message}</span>`;
+  } finally { $('#submit').disabled = false; }
+};
+$('#cancel').onclick = closeMark;
+
+function renderList() {
+  const rows = [...mine].sort((x, y) => x.start - y.start);
+  $('#empty').hidden = rows.length > 0;
+  $('#list').innerHTML = rows.map((m) => `<tr data-id="${m.id}">
+      <td class="times"><a href="#" data-seek="${m.start}">${fmt(m.start)}</a> – ${fmt(m.end)}</td>
+      <td>${esc(m.word)}</td><td>${KINDS[m.kind] || m.kind}</td><td class="muted">${esc(m.note || '')}</td>
+      <td><button data-play="${m.start},${m.end}" title="Play it">▶</button> <button data-del="${m.id}" title="Delete this report">✕</button></td></tr>`).join('');
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+$('#list').onclick = async (e) => {
+  const t = e.target;
+  if (t.dataset.seek) { e.preventDefault(); video.currentTime = +t.dataset.seek; }
+  if (t.dataset.play) { const [a, b] = t.dataset.play.split(',').map(Number); playRange(Math.max(0, a - 0.5), b + 0.5); }
+  if (t.dataset.del && confirmDelete(t)) { mine = await api('/api/misses/delete', { mid: t.dataset.del }); renderList(); renderOverview(); }
+};
+// Two clicks to delete (no pop-up dialog): the first arms the button.
+function confirmDelete(btn) {
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = '1'; btn.textContent = 'Delete?';
+  setTimeout(() => { delete btn.dataset.armed; btn.textContent = '✕'; }, 3000);
+  return false;
+}
+
+$('#mark').onclick = mark;
+$('#back').onclick = () => { video.currentTime = Math.max(0, video.currentTime - 3); };
+$('#w-final').onclick = () => setSource('final', video.currentTime);
+$('#w-orig').onclick = () => setSource('original', video.currentTime);
+$('#project').onchange = (e) => loadProject(e.target.value);
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('input, textarea, select')) {
+    if (e.key === 'Enter' && box && ['word', 'note'].includes(e.target.id)) $('#submit').click();
+    if (e.key === 'Escape') closeMark();
+    return;
+  }
+  if (e.key === 'm' || e.key === 'M') { e.preventDefault(); mark(); }
+  else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); video.paused ? video.play() : video.pause(); }
+});
+window.addEventListener('resize', () => { if (box) drawWave(); });
+raf = requestAnimationFrame(tick);
+loadProjects().catch((e) => { $('#status').innerHTML = `<span class="err">${e.message}</span>`; });
+</script>
+</body>
+</html>

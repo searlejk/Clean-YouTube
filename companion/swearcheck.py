@@ -7,7 +7,16 @@ processing, editor):
    video). Same patterns as the extension's word list ("*fuck*", "shit*",
    "holy shit"); without a list, the roots in substitutes/map.json.
 
-2. sound_edges(x, sr, t0, start, end): where a swear's *sound* starts and
+2. uncensor(text): Whisper sometimes writes swears already censored
+   ("f***", "F***ing", "s**t"). Everything after it needs the real word:
+   the aligner times letters (from "f***" it only had an "f"), the meaning
+   rules look for "fuck" (a starred word fell back to a default stand-in, 14
+   of 38 in a Gordon Ramsay clip). So transcripts are uncensored right after
+   Whisper, live and offline. Each "*" is one hidden letter; the first
+   swear form that fits is used (f*** -> fuck, f****** -> fucking).
+
+3. sound_edges(x, sr, t0, start, end) (energy only; processed videos use
+   the phoneme model in phonemes.py and fall back to this): where a swear's *sound* starts and
    ends. Word timings (Whisper or forced alignment) mark the vowel: the
    aligner's letters fire at their peak, and "f", "s", "sh", "th", "h" are
    unvoiced hiss that sits before it, so cutting at the timed start leaves
@@ -33,6 +42,31 @@ import numpy as np
 BACK_S = 0.22
 FWD_S = 0.15
 VOICED_DB = 25.0  # under the loudest low band = not voiced
+
+
+# Most likely first where a starred word fits more than one ("d***": damn, not dick).
+ROOTS = ["motherfuck", "fuck", "bullshit", "shit", "bitch", "asshole", "ass", "goddamn", "damn", "bastard",
+         "arsehole", "arse", "dickhead", "dick", "piss", "cunt", "cock", "crap", "hell", "whore", "slut", "prick", "twat", "wanker"]
+ENDINGS = ["", "s", "ing", "er", "in", "ed", "ers", "es", "y", "ty", "ting", "ter", "ters", "ted", "head", "hole", "holes"]
+_FORMS = [r + e for r in ROOTS for e in ENDINGS]
+_STARRED = re.compile(r"[A-Za-z]*\*+[A-Za-z*]*")
+
+
+def uncensor(text):
+    """'F***ing...' -> 'Fucking...'; words without a '*' are unchanged; a
+    starred word that fits no swear is left as it is."""
+
+    def fix(m):
+        w = m.group(0)
+        if not re.search(r"[A-Za-z]", w):
+            return w
+        pat = re.compile("^" + "".join("[a-z]" if c == "*" else re.escape(c.lower()) for c in w) + "$")
+        form = next((f for f in _FORMS if pat.match(f)), None)
+        if form is None:
+            return w
+        return form.upper() if sum(c.isupper() for c in w) > 1 else (form.capitalize() if w[0].isupper() else form)
+
+    return _STARRED.sub(fix, text) if "*" in text else text
 
 
 class SwearList:
