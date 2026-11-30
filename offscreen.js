@@ -82,6 +82,12 @@ chrome.runtime.onConnect.addListener((port) => {
       const job = nextJob++;
       clipJobs.set(job, { session, id: msg.id });
       companion.forward({ ...msg, type: 'replace_clip', id: job });
+    } else if (msg.type === 'vcSwear') {
+      // "Swear" mode: the shaped word in the speaker's voice (companion only).
+      if (!companion.ready) return safePost(port, { type: 'vc_swear', id: msg.id, error: 'companion not running' });
+      const job = nextJob++;
+      clipJobs.set(job, { session, id: msg.id });
+      companion.forward({ ...msg, type: 'vc_swear', id: job });
     } else if (msg.type === 'stemClip') {
       if (!companion.ready) return safePost(port, { type: 'stem_clip', id: msg.id, error: 'companion not running' });
       const job = nextJob++;
@@ -237,7 +243,7 @@ const companion = {
         if (this.ready && !wasReady && kwsWords) this.forward({ type: 'kws_words', words: kwsWords });
         if (!this.ready && m.state !== 'loading') for (const session of configs.keys()) ensureWorker(session);
         this.broadcast();
-      } else if (m.type === 'stem_clip' || m.type === 'replace_clip') {
+      } else if (m.type === 'stem_clip' || m.type === 'replace_clip' || m.type === 'vc_swear') {
         const job = clipJobs.get(m.id);
         clipJobs.delete(m.id);
         const port = job && ports.get(job.session);

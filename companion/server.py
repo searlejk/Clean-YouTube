@@ -92,6 +92,12 @@ class Engine:
         self.voices = VoiceCollector()
         self.replacer = None  # replacement patches (Replace mode), made on first use
         self.clone_pool = ThreadPoolExecutor(max_workers=1)
+        # "Swear" mode in the speaker's voice: MeanVC2 (meanvc2.py) on its own
+        # thread, loaded on first use; speaker fingerprints kept per stretch.
+        self.vc = None
+        self.vc_error = None
+        self.vc_pool = ThreadPoolExecutor(max_workers=1)
+        self.vc_targets = {}  # (stream, ref bucket) -> MeanVC2 target
         self.stream_words = {}
         self.word_list = []
         self.swear_list = None  # swearcheck.SwearList for word_list (built on first use)
@@ -505,6 +511,63 @@ async def replace_clip_job(engine, msg, send):
         pass
 
 
+VC_REF_S = 8.0  # seconds of the speaker before the swear used as their voice
+VC_BUCKET_S = 20.0  # one speaker fingerprint per stretch this long (it takes ~1 s)
+
+
+def _vc_job(engine, clip, ref, key):
+    if engine.vc is None:
+        from meanvc2 import MeanVC2
+
+        engine.vc = MeanVC2(steps=2, threads=1)
+    t0 = time.perf_counter()
+    target = engine.vc_targets.get(key)
+    if target is None:
+        target = engine.vc.speaker(ref)
+        engine.vc_targets[key] = target
+        if len(engine.vc_targets) > 64:
+            engine.vc_targets.pop(next(iter(engine.vc_targets)))
+    t1 = time.perf_counter()
+    out = engine.vc.convert(clip, target)
+    t2 = time.perf_counter()
+    # same loudness as the shaped clip it came from
+    a, b = float(np.sqrt(np.mean(clip ** 2))), float(np.sqrt(np.mean(out ** 2)))
+    if b > 1e-6:
+        out = out * min(a / b, 0.98 / (np.abs(out).max() + 1e-9))
+    return out, (t1 - t0) * 1000, (t2 - t1) * 1000
+
+
+async def vc_swear_job(engine, msg, send):
+    """{type: 'vc_swear', id, stream, clip (int16 b64, 16 kHz mono, the shaped
+    "swear"), ref (int16 b64, 16 kHz mono, speech just before the swear),
+    ref_from (s)} -> {type: 'vc_swear', id, clip (int16 b64, 16 kHz),
+    speaker_ms, convert_ms, ref: 'voice' | 'mix'} or {..., error}.
+    The separated voice is used as the reference when it's already there."""
+    reply = {"type": "vc_swear", "id": msg.get("id")}
+    try:
+        clip = pcm16_to_float32(msg["clip"])
+        ref = pcm16_to_float32(msg["ref"])
+        if not (0.05 < len(clip) / SR <= 3.0) or len(ref) < SR:
+            raise ValueError("bad clip or reference length")
+        ref_from = float(msg.get("ref_from", 0))
+        used = "mix"
+        if engine.stems and msg.get("stream"):
+            got = engine.stems.get(msg["stream"], ref_from, ref_from + len(ref) / SR)
+            if got is not None:
+                ref = resample(got[0].mean(axis=0, keepdims=True), len(ref))[0].astype(np.float32)
+                used = "voice"
+        key = (msg.get("stream"), int(ref_from // VC_BUCKET_S), used)
+        out, spk_ms, conv_ms = await asyncio.get_running_loop().run_in_executor(engine.vc_pool, _vc_job, engine, clip, ref, key)
+        reply.update(clip=int16_b64(out[None]), speaker_ms=round(spk_ms, 1), convert_ms=round(conv_ms, 1), ref=used)
+    except Exception as e:
+        reply["error"] = str(e)
+        log.warning("vc_swear: %s", e)
+    try:
+        await send(reply)
+    except websockets.ConnectionClosed:
+        pass
+
+
 async def voice_stem(engine, stream, offset, n):
     """The separated voice for n samples (16 kHz) from `offset`, as mono 16 kHz,
     waiting if that stretch is still being separated; else None. A window far
@@ -618,6 +681,10 @@ async def handle(ws, engine):
                 asyncio.create_task(engine.warm_replacer())
             elif kind == "replace_clip" and engine.stems:
                 task = asyncio.create_task(replace_clip_job(engine, msg, send))
+                tasks.add(task)
+                task.add_done_callback(tasks.discard)
+            elif kind == "vc_swear":
+                task = asyncio.create_task(vc_swear_job(engine, msg, send))
                 tasks.add(task)
                 task.add_done_callback(tasks.discard)
             elif kind == "stem_clip" and engine.stems:

@@ -28,6 +28,8 @@ function render(s) {
   $('swearVoice').value = s.swearVoice || 'auto';
   $('swearShape').checked = s.swearShape !== false;
   $('swear-shape-row').style.display = s.mode === 'swear' ? '' : 'none';
+  $('swearClone').checked = s.swearClone !== false;
+  $('swear-clone-row').style.display = s.mode === 'swear' ? '' : 'none';
   $('replace-hint').style.display = s.mode === 'replace' ? '' : 'none';
   $('bleepVolume').value = s.bleepVolume;
   $('lookahead').checked = s.lookahead;
@@ -67,6 +69,7 @@ async function init() {
       $('volume-row').style.display = r.value === 'bleep' ? '' : 'none';
       $('swear-row').style.display = r.value === 'swear' ? '' : 'none';
       $('swear-shape-row').style.display = r.value === 'swear' ? '' : 'none';
+      $('swear-clone-row').style.display = r.value === 'swear' ? '' : 'none';
       $('replace-hint').style.display = r.value === 'replace' ? '' : 'none';
     });
   }
@@ -85,6 +88,7 @@ async function init() {
   $('useCompanion').addEventListener('change', (e) => save({ useCompanion: e.target.checked }));
   $('swearVoice').addEventListener('change', (e) => save({ swearVoice: e.target.value }));
   $('swearShape').addEventListener('change', (e) => save({ swearShape: e.target.checked }));
+  $('swearClone').addEventListener('change', (e) => save({ swearClone: e.target.checked }));
   $('words').addEventListener(
     'input',
     debounce((e) => save({ words: parseWords(e.target.value) }), 400)

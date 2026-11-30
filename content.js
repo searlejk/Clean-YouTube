@@ -506,6 +506,10 @@
       onReplacePatch(msg);
       return;
     }
+    if (msg.type === 'vc_swear') {
+      onCloned(msg);
+      return;
+    }
     if (msg.type === 'voices') {
       // How much clean voice the companion has per speaker (step 9).
       const look = looks.get(msg.stream);
@@ -661,7 +665,76 @@
     const buffer = ctx.createBuffer(1, out.samples.length, swearInfo.male.sr);
     buffer.copyToChannel(out.samples, 0);
     out.info.totalMs = +(performance.now() - t0).toFixed(1);
-    return { buffer, offset: beforeS / (rate || 1), info: out.info };
+    const clip = { buffer, offset: beforeS / (rate || 1), info: out.info };
+    requestClone(look, m, clip, out.samples, swearInfo.male.sr);
+    return clip;
+  }
+
+  // With the companion app: the shaped "swear" in the speaker's own voice
+  // (MeanVC2, ~40 ms there plus ~1 s once per stretch for their voice
+  // fingerprint). Sent seconds before it plays; swapped in when it comes back
+  // in time, else the shaped one plays.
+  const cloneJobs = new Map(); // id -> { clip, sentAt }
+  let nextCloneId = 1;
+
+  function to16k(x, sr) {
+    if (sr === 16000) return x;
+    const step = sr / 16000;
+    const k = Math.max(1, Math.round(step));
+    const out = new Float32Array(Math.floor(x.length / step));
+    for (let i = 0; i < out.length; i++) {
+      const c = Math.floor(i * step);
+      let s = 0;
+      let n = 0;
+      for (let j = c - (k >> 1); j <= c + (k >> 1); j++) if (j >= 0 && j < x.length) (s += x[j]), n++;
+      out[i] = n ? s / n : 0;
+    }
+    return out;
+  }
+
+  function requestClone(look, m, clip, samples, sr) {
+    if (!settings.swearClone || !port || state.companion?.state !== 'ready') return;
+    const r0 = Math.max(0, m.start - 8.2);
+    const ref = look.timeline.read(r0, Math.max(r0, m.start - 0.2));
+    if (!ref || ref.covered < 0.5 || ref.samples.length < 16000) return;
+    const id = nextCloneId++;
+    cloneJobs.set(id, { clip, sentAt: performance.now() });
+    clip.cloneId = id;
+    port.postMessage({ type: 'vcSwear', id, stream: look.src, ref_from: r0, clip: float32ToPcm16Base64(to16k(samples, sr)), ref: float32ToPcm16Base64(ref.samples) });
+  }
+
+  function onCloned(msg) {
+    const job = cloneJobs.get(msg.id);
+    cloneJobs.delete(msg.id);
+    if (!job || !ctx) return;
+    const clip = job.clip;
+    const ms = Math.round(performance.now() - job.sentAt);
+    const rec = { roundTripMs: ms, speakerMs: msg.speaker_ms, convertMs: msg.convert_ms, ref: msg.ref, error: msg.error || null, swapped: false, leftS: null };
+    clip.info.clone = rec;
+    if (msg.error || !msg.clip) return;
+    const pcm = base64ToInt16(msg.clip);
+    const buffer = ctx.createBuffer(1, pcm.length, 16000);
+    const ch = buffer.getChannelData(0);
+    for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+    const now = ctx.currentTime;
+    const sched = swearClips.find((c) => c.clip === clip);
+    if (sched && sched.at <= now + 0.03) {
+      rec.leftS = +(sched.at - now).toFixed(2); // too late: the shaped one is already playing
+      return;
+    }
+    if (sched) {
+      rec.leftS = +(sched.at - now).toFixed(2);
+      try {
+        sched.node.stop();
+      } catch {
+        // not started
+      }
+      swearClips.splice(swearClips.indexOf(sched), 1);
+    }
+    clip.buffer = buffer;
+    clip.cloned = true;
+    rec.swapped = true;
+    reschedule();
   }
 
   // Keep one clip per mute window: new windows get a clip, removed ones
@@ -706,8 +779,8 @@
       node.connect(gain).connect(ctx.destination);
       node.start(at);
       node.stop(at + len + 0.01);
-      swearClips.push({ s: iv.s, end: at + len, node, gain });
-      if (SILENT_TEST) testLog.swearClips.push({ voice: iv.voice || lastVoice, shaped: shaped ? shaped.info : null, leadSeconds: +(at - now).toFixed(2), gap: +(iv.e - iv.s).toFixed(2), len: +len.toFixed(2), rate: +rate.toFixed(2), level: +level.toFixed(2) });
+      swearClips.push({ s: iv.s, end: at + len, node, gain, at, clip: shaped || null });
+      if (SILENT_TEST) testLog.swearClips.push({ voice: iv.voice || lastVoice, cloned: !!(shaped && shaped.cloned), shaped: shaped ? shaped.info : null, leadSeconds: +(at - now).toFixed(2), gap: +(iv.e - iv.s).toFixed(2), len: +len.toFixed(2), rate: +rate.toFixed(2), level: +level.toFixed(2) });
     }
   }
 

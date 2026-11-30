@@ -9,6 +9,23 @@ arrow) and check the version number shown matches the one below.
 
 ---
 
+## “Swear” in the speaker's voice, live (extension 1.21.0 + companion)
+
+- [ ] **Listen live.** Popup: “Swear”, *In the speaker's own voice* ticked,
+      *Use the companion app* ticked. Each “swear” should sound like the
+      person who swore, with no delay. The first swear of a video may still
+      be the plain voice (the model loads, ~1.6 s).
+
+## Speaker-voice “swear” (voice conversion benchmark, Nov 30)
+
+Results: `voice-demos/vc-bench/RESULTS.md`. Each folder there has the
+converted “swear” for every test swear (named by its time in the video).
+- [ ] **Listen: MeanVC2 vs OpenVoice.** Compare
+      `voice-demos/vc-bench/meanvc2-int8-2step-1thread/` with
+      `openvoice-cpu-fp32/` and the unconverted `voice-demos/swear-shaped/`.
+      Does MeanVC2 sound like the speaker? Is 1 step (`…-1step-1thread`)
+      clearly worse than 2 or 3?
+
 ## “Swear” mode (extension 1.19.0)
 
 - [ ] **Listen.** In the popup pick **“Swear”**, play a video with swearing:

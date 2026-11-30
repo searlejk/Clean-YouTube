@@ -120,3 +120,13 @@ preprocessor config, model.safetensors), `maskgct/semantic_codec`
 (amphion/MaskGCT), `campplus` (funasr/campplus), `bigvgan`
 (nvidia/bigvgan_v2_22khz_80band_256x: config, generator). On the M4 it takes
 ~12 s a sentence in half precision with one beam (after ~40 s to load).
+
+## “Swear” in the speaker's voice (MeanVC2)
+
+`meanvc2.py` turns the extension's shaped “swear” into the speaker's voice
+(request `vc_swear`: the clip plus ~8 s of speech before the swear). Models in
+`models/meanvc2-onnx/` from huggingface.co/kiarina/MeanVC2-ONNX (8-bit:
+`fbank.onnx`, `asr.int8.onnx`, `gtm.onnx`, `dit.int8.onnx`, `vocos.int8.onnx`,
+`speaker/speaker.int8.onnx`, ~461 MB; check sha256 against its `manifest.json`).
+About 1 s per speaker stretch (fingerprint), 30–80 ms per swear.
+Benchmark against OpenVoice: `tests/vc_bench.py`.
