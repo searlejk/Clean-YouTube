@@ -22,6 +22,7 @@ computer; no audio leaves the browser.
 | **Delay → Automatic** | Measures how fast Whisper runs on this computer and holds the video back only as long as needed. Untick to set a fixed delay. |
 | **Word cover** | Extra silence before and after each caught word. |
 | **Speech model** | Tiny (default, fastest), Base (more accurate, tighter cuts, slower) or Small. |
+| **Use the companion app** | On (default): the companion app transcribes when installed, and is started if it isn't running. Off: only the built-in model runs, and the companion isn't started. |
 | **Words to filter** | One per line. `*` is a wildcard (`*fuck*`, `shit*`); phrases with spaces work. |
 | **Mute until ready** | Keeps the sound off until the model has loaded. |
 

@@ -105,12 +105,13 @@
       compiled = PFFilter.compileWordList(settings.words, settings.allow);
       sendKwsWords();
     }
+    if (changes.useCompanion && !changes.model && port) port.postMessage({ type: 'config', model: settings.model, useCompanion: settings.useCompanion !== false });
     if (changes.model) {
       passTimes = [];
       needs = [];
       storedNeed = null;
       lateBump = 0;
-      if (port) port.postMessage({ type: 'config', model: settings.model });
+      if (port) port.postMessage({ type: 'config', model: settings.model, useCompanion: settings.useCompanion !== false });
     }
     applySettings(false, prev);
     updateFullAudio();
@@ -457,7 +458,7 @@
         updateBadges();
         setTimeout(() => anyPlaying() && connectEngine(), 2000);
       });
-      port.postMessage({ type: 'config', model: settings.model });
+      port.postMessage({ type: 'config', model: settings.model, useCompanion: settings.useCompanion !== false });
     } catch (err) {
       state.engine = 'error';
       state.message = String(err?.message || err);

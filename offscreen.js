@@ -103,6 +103,10 @@ chrome.runtime.onConnect.addListener((port) => {
       // The built-in model only loads when it's needed: not while the
       // companion app is answering (roadmap step 2.3).
       configs.set(session, msg);
+      // "Use the companion app" off: only the built-in model (shared by all
+      // tabs, so the latest setting wins).
+      if (msg.useCompanion === false) companion.disable();
+      else if (companion.disabled) companion.enable();
       if (configured.has(session)) {
         browserModel = msg.model;
         return worker.postMessage({ ...msg, session });
@@ -180,7 +184,20 @@ const companion = {
     const s = this.status();
     for (const port of ports.values()) safePost(port, s);
   },
+  disabled: false,
+  disable() {
+    if (this.disabled) return;
+    this.disabled = true;
+    this.stop();
+    this.answered = true;
+    for (const session of configs.keys()) ensureWorker(session); // the built-in model takes over now
+  },
+  enable() {
+    this.disabled = false;
+    this.start();
+  },
   start() {
+    if (this.disabled) return;
     this.wanted = true;
     if (!this.ws && !this.timer) this.connect();
   },
@@ -246,7 +263,7 @@ const companion = {
       }
     };
     ws.onclose = () => {
-      if (!this.ready && !this.info.state) {
+      if (!this.ready && !this.info.state && !this.disabled) {
         // Never got an answer: it isn't running. Ask Chrome to start it.
         chrome.runtime.sendMessage({ type: 'pf:startCompanion' }).then((r) => (this.launch = r)).catch(() => {});
       }

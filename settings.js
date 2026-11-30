@@ -104,6 +104,7 @@
     autoDelay: true, // pick the shortest safe delay for this computer
     delay: 3, // seconds the video and audio are held back when autoDelay is off
     model: 'tiny.en',
+    useCompanion: true, // use (and start) the companion app when it's installed; off = only the built-in model
     bleepVolume: 0.25,
     cover: 0.25, // extra seconds muted before and after each caught word
     showBadge: true,

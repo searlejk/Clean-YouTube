@@ -9,6 +9,14 @@ arrow) and check the version number shown matches the one below.
 
 ---
 
+## Companion on/off switch (extension 1.18.0)
+
+- [ ] **Off.** In the popup, untick *Use the companion app*. Play a video:
+      the label has no "companion app", and the companion isn't started
+      (Activity Monitor shows no `server.py`).
+- [ ] **On again.** Tick it: within a few seconds the label shows
+      "companion app" again (it starts the companion if needed).
+
 ## Swears said over someone else (Nero 2:57 "f***ing slut")
 
 - [ ] **Remade Nero clip.** At 2:57 the "f***ing slut" said under "that dude

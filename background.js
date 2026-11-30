@@ -81,6 +81,8 @@ async function ensureOffscreen() {
 
 let lastStartTry = 0;
 async function startCompanion() {
+  const { useCompanion } = await chrome.storage.sync.get({ useCompanion: true });
+  if (useCompanion === false) return { ok: false, error: 'turned off in settings' };
   if (Date.now() - lastStartTry < 60000) return { ok: false, error: 'tried recently' };
   lastStartTry = Date.now();
   try {

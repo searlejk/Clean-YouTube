@@ -38,6 +38,7 @@ function render(s) {
   $('cover').value = s.cover;
   $('cover-value').textContent = `${Number(s.cover).toFixed(2)} s`;
   $('model').value = s.model;
+  $('useCompanion').checked = s.useCompanion !== false;
   if (document.activeElement !== $('words')) $('words').value = s.words.join('\n');
   if (document.activeElement !== $('allow')) $('allow').value = (s.allow || []).join('\n');
   $('muteUntilReady').checked = s.muteUntilReady;
@@ -75,6 +76,7 @@ async function init() {
   });
   $('cover').addEventListener('change', (e) => save({ cover: Number(e.target.value) }));
   $('model').addEventListener('change', (e) => save({ model: e.target.value }));
+  $('useCompanion').addEventListener('change', (e) => save({ useCompanion: e.target.checked }));
   $('words').addEventListener(
     'input',
     debounce((e) => save({ words: parseWords(e.target.value) }), 400)
