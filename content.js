@@ -116,6 +116,7 @@
     applySettings(false, prev);
     updateFullAudio();
     if (changes.mode) warmReplace();
+    if ((changes.mode || changes.swearVoice || changes.swearShape) && ctx) reschedule();
   });
 
   function applySettings(initial, prev = {}) {
@@ -258,6 +259,7 @@
     bleepGain.gain.value = 0;
     osc.connect(bleepGain).connect(ctx.destination);
     osc.start();
+    loadSwearClips();
 
     ctx.onstatechange = updateBadges;
     setupCapture();
@@ -585,6 +587,130 @@
     updateBadges();
   }
 
+  // ───────────────────────── "swear" mode ─────────────────────────
+  //
+  // The word "swear", recorded once in a male and a female voice (macOS
+  // voices, sounds/swear-*.wav), is played over each muted swear. Nothing is
+  // made while watching, so it adds no delay: the clip is scheduled with the
+  // mute, ~5 s ahead in read-ahead mode.
+
+  let swearBuffers = null; // { male, female } AudioBuffers
+  let swearInfo = null; // their pitch marks, for shaping
+  let swearClips = []; // scheduled: { s, end, node, gain }
+  let lastVoice = 'male';
+  const MALE_BELOW_HZ = 160; // speaker's median pitch under this: male voice
+
+  async function loadSwearClips() {
+    try {
+      const out = {};
+      for (const v of ['male', 'female']) {
+        const r = await fetch(chrome.runtime.getURL(`sounds/swear-${v}.wav`));
+        out[v] = await ctx.decodeAudioData(await r.arrayBuffer());
+      }
+      swearBuffers = out;
+      swearInfo = {};
+      for (const v of Object.keys(out)) swearInfo[v] = PFSwearShaper.analyze(out[v].getChannelData(0), out[v].sampleRate);
+      reschedule();
+    } catch (err) {
+      console.warn('[Clean Ears] could not load the "swear" clips', err);
+    }
+  }
+
+  // Median pitch (Hz) of 16 kHz audio by autocorrelation, or null if unvoiced.
+  function pitchOf(x) {
+    const N = 640, HOP = 320, LO = 40, HI = 267; // 40 ms frames; 400..60 Hz
+    let peak = 0;
+    for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
+    if (peak < 1e-3) return null;
+    const f0 = [];
+    for (let i = 0; i + N + HI <= x.length; i += HOP) {
+      let e = 0;
+      for (let k = 0; k < N; k++) e += x[i + k] * x[i + k];
+      if (Math.sqrt(e / N) < peak * 0.15) continue;
+      let best = 0, lag = 0;
+      for (let l = LO; l <= HI; l++) {
+        let c = 0;
+        for (let k = 0; k < N; k++) c += x[i + k] * x[i + k + l];
+        if (c > best) (best = c), (lag = l);
+      }
+      if (best / e > 0.5) f0.push(16000 / lag);
+    }
+    if (f0.length < 2) return null;
+    f0.sort((a, b) => a - b);
+    return f0[f0.length >> 1];
+  }
+
+  // Male or female "swear" for a match, by the speaker's pitch around it.
+  function voiceFor(look, m) {
+    if (settings.swearVoice === 'male' || settings.swearVoice === 'female') return settings.swearVoice;
+    const r = look && look.timeline.read(Math.max(0, m.start - 0.6), m.end + 0.6);
+    const hz = r && r.covered > 0.8 ? pitchOf(r.samples) : null;
+    if (hz) lastVoice = hz < MALE_BELOW_HZ ? 'male' : 'female';
+    return lastVoice;
+  }
+
+  // The "swear" for one match, shaped to how the speaker said it (pitch
+  // contour, length, loudness) from the read-ahead audio. Done when the mute
+  // is scheduled, seconds early. Returns { buffer, offset, info } or null.
+  function shapedSwear(look, m, voice, beforeS, rate) {
+    if (!settings.swearShape || !swearInfo || !look) return null;
+    const r = look.timeline.read(m.start, m.end);
+    if (!r || r.covered < 0.8 || r.samples.length < 800) return null;
+    const t0 = performance.now();
+    const out = PFSwearShaper.shape(swearInfo[voice] || swearInfo.male, r.samples, 16000, (m.end - m.start) / (rate || 1));
+    const buffer = ctx.createBuffer(1, out.samples.length, swearInfo.male.sr);
+    buffer.copyToChannel(out.samples, 0);
+    out.info.totalMs = +(performance.now() - t0).toFixed(1);
+    return { buffer, offset: beforeS / (rate || 1), info: out.info };
+  }
+
+  // Keep one clip per mute window: new windows get a clip, removed ones
+  // (seek, pause, mode change) stop theirs.
+  function scheduleSwearClips() {
+    const now = ctx.currentTime;
+    const want = settings.mode === 'swear' && swearBuffers ? intervals : [];
+    swearClips = swearClips.filter((c) => {
+      if (c.end <= now) return false;
+      if (want.some((iv) => Math.abs(iv.s - c.s) < 0.03)) return true;
+      try {
+        c.gain.gain.cancelScheduledValues(now);
+        c.gain.gain.setTargetAtTime(0, now, 0.01);
+        c.node.stop(now + 0.06);
+      } catch {
+        // already stopped
+      }
+      return false;
+    });
+    const v = activeVideo();
+    const level = v && !v.muted ? v.volume : v ? 0 : 1; // follow the player's volume and mute
+    for (const iv of want) {
+      if (swearClips.some((c) => Math.abs(iv.s - c.s) < 0.03)) continue;
+      const shaped = iv.clip;
+      const buf = shaped ? shaped.buffer : swearBuffers[iv.voice] || swearBuffers[lastVoice];
+      const start = Math.max(iv.s, now + 0.01);
+      const room = iv.e - start;
+      if (room < 0.12) continue;
+      // shaped: already the swear's own length, placed where the word starts;
+      // plain: sped up a little to fit a short gap, centred
+      const rate = shaped ? 1 : Math.min(1.5, Math.max(1, buf.duration / room));
+      const len = Math.min(buf.duration / rate, room);
+      const at = shaped ? Math.min(Math.max(start, iv.s + shaped.offset), iv.e - len) : start + (room - len) / 2;
+      const node = ctx.createBufferSource();
+      node.buffer = buf;
+      node.playbackRate.value = rate;
+      const gain = ctx.createGain();
+      const g = (shaped ? 1 : 0.9) * level; // a shaped clip is already at the speaker's loudness
+      gain.gain.setValueAtTime(g, at);
+      gain.gain.setValueAtTime(g, Math.max(at, at + len - 0.02));
+      gain.gain.linearRampToValueAtTime(0, at + len);
+      node.connect(gain).connect(ctx.destination);
+      node.start(at);
+      node.stop(at + len + 0.01);
+      swearClips.push({ s: iv.s, end: at + len, node, gain });
+      if (SILENT_TEST) testLog.swearClips.push({ voice: iv.voice || lastVoice, shaped: shaped ? shaped.info : null, leadSeconds: +(at - now).toFixed(2), gap: +(iv.e - iv.s).toFixed(2), len: +len.toFixed(2), rate: +rate.toFixed(2), level: +level.toFixed(2) });
+    }
+  }
+
   // ───────────────────────── censoring ─────────────────────────
 
   let intervals = []; // merged future mute windows, AudioContext time
@@ -632,7 +758,7 @@
       state.recent.unshift(entry.recent);
       state.recent.length = Math.min(state.recent.length, 10);
     }
-    intervals.push({ s, e });
+    intervals.push({ s, e, voice: match.voice, clip: match.clip });
     reschedule();
   }
 
@@ -669,6 +795,12 @@
     if (!intervals.length) {
       g.linearRampToValueAtTime(1, now + RAMP);
       b.linearRampToValueAtTime(0, now + RAMP);
+    }
+    try {
+      scheduleSwearClips();
+    } catch (err) {
+      testLog.swearError = String(err?.stack || err);
+      console.warn('[Clean Ears] "swear" clip', err);
     }
   }
 
@@ -1828,6 +1960,10 @@
       if (c0 == null || c1 == null) continue; // no clock fit yet
       look.scheduled.add(key);
       if (SILENT_TEST) testLog.mutes.push({ text: m.text, aligned: !!m.aligned, spotted: !!m.spotted, wordStart: +m.start.toFixed(2), wordEnd: +m.end.toFixed(2), coverFrom: +m0.toFixed(2), coverTo: +m1.toFixed(2), playhead: +t.toFixed(2), leadSeconds: +(m0 - t).toFixed(2) });
+      if (settings.mode === 'swear') {
+        m.voice = voiceFor(look, m);
+        m.clip = shapedSwear(look, m, m.voice, pad.before, video.playbackRate);
+      }
       addInterval(c0 + currentDelay, c1 + currentDelay, m);
       if (span) {
         const rec = requestReplacePatch(look, key, m, m0, m1, span);
@@ -1935,7 +2071,7 @@
   }, 100);
 
   // Diagnostics for automated tests (#cleanears-silent-test only).
-  const testLog = { mutes: [] };
+  const testLog = { mutes: [], swearClips: [] };
   if (SILENT_TEST) {
     setInterval(() => {
       const v = activeVideo();
@@ -1981,6 +2117,11 @@
         missed: state.missed,
         recent: state.recent.slice(0, 10),
         mutes: testLog.mutes.slice(-40),
+        swearClips: testLog.swearClips.slice(-40),
+        swearLoaded: !!swearBuffers,
+        swearError: testLog.swearError || null,
+        settingsMode: settings.mode,
+        swearVoice: settings.swearVoice,
         words: look ? look.words.words.length : 0,
         cacheKey: look ? look.key : videoKey(v),
         cachedOnDisk: transcriptCache.has(look ? look.key : videoKey(v)),

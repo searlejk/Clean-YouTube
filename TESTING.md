@@ -9,6 +9,36 @@ arrow) and check the version number shown matches the one below.
 
 ---
 
+## “Swear” mode (extension 1.19.0)
+
+- [ ] **Listen.** In the popup pick **“Swear”**, play a video with swearing:
+      each swear is replaced by “swear” with no delay, in about the right spot.
+- [ ] **Male / female.** (Measured Nov 30: the pitch guess gave the male
+      YouTuber in the school-products video the female voice for his 2:56
+      swear, because his excited voice is ~180–200 Hz. Set *Male* by hand for
+      now.) With *Match the speaker*, a man's swear gets the
+      male voice and a woman's the female one (try a video with a woman
+      swearing). Then try *Male* and *Female* by hand.
+- [ ] **Said like the speaker (1.20.0).** Listen to
+      `voice-demos/swear-shaped/h6a_Br9tAKQ/` (`-said` real swear, `-plain`
+      stored “swear”, `-shaped` after matching pitch, length and loudness),
+      then live on YouTube. Does the shaped one follow how the swear was said,
+      and does it sound clean (no buzz or warble)? Measured live: 5–16 ms per
+      swear, scheduled ~5.9 s ahead, 0 s delay, no stalls.
+- [ ] **Loudness.** “Swear” is about as loud as the speech around it, and
+      follows the YouTube volume slider and mute.
+
+## Home page → video → suggested video (measured Nov 30, Tiny only)
+
+Measured muted: from the home page, clicking a video reached no delay 4.5 s
+after the click (about 2 s of that is YouTube itself starting the video, then
+a ~1 s "reading ahead…" hold at 0:00); clicking a suggested video, 3.6 s.
+Never played with a delay. Not yet checked:
+- [ ] **A swear in the first seconds** of a video opened from the home page
+      is still muted (none came up in the test videos).
+- [ ] **The short hold at 0:00 feels like normal YouTube loading**, not a
+      stall, when you click a video yourself.
+
 ## Companion on/off switch (extension 1.18.0)
 
 - [ ] **Off.** In the popup, untick *Use the companion app*. Play a video:

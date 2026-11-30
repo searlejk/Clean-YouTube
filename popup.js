@@ -24,6 +24,10 @@ function render(s) {
   $('enabled').checked = s.enabled;
   for (const r of document.querySelectorAll('input[name="mode"]')) r.checked = r.value === s.mode;
   $('volume-row').style.display = s.mode === 'bleep' ? '' : 'none';
+  $('swear-row').style.display = s.mode === 'swear' ? '' : 'none';
+  $('swearVoice').value = s.swearVoice || 'auto';
+  $('swearShape').checked = s.swearShape !== false;
+  $('swear-shape-row').style.display = s.mode === 'swear' ? '' : 'none';
   $('replace-hint').style.display = s.mode === 'replace' ? '' : 'none';
   $('bleepVolume').value = s.bleepVolume;
   $('lookahead').checked = s.lookahead;
@@ -61,6 +65,8 @@ async function init() {
     r.addEventListener('change', () => {
       save({ mode: r.value });
       $('volume-row').style.display = r.value === 'bleep' ? '' : 'none';
+      $('swear-row').style.display = r.value === 'swear' ? '' : 'none';
+      $('swear-shape-row').style.display = r.value === 'swear' ? '' : 'none';
       $('replace-hint').style.display = r.value === 'replace' ? '' : 'none';
     });
   }
@@ -77,6 +83,8 @@ async function init() {
   $('cover').addEventListener('change', (e) => save({ cover: Number(e.target.value) }));
   $('model').addEventListener('change', (e) => save({ model: e.target.value }));
   $('useCompanion').addEventListener('change', (e) => save({ useCompanion: e.target.checked }));
+  $('swearVoice').addEventListener('change', (e) => save({ swearVoice: e.target.value }));
+  $('swearShape').addEventListener('change', (e) => save({ swearShape: e.target.checked }));
   $('words').addEventListener(
     'input',
     debounce((e) => save({ words: parseWords(e.target.value) }), 400)

@@ -98,7 +98,9 @@
 
   const DEFAULTS = {
     enabled: true,
-    mode: 'bleep', // 'bleep' | 'silence'
+    mode: 'bleep', // 'bleep' | 'silence' | 'swear' (says "swear" in a male or female voice) | 'replace'
+    swearShape: true, // 'swear' mode: give it the speaker's pitch, length and loudness (lookahead/swear-shaper.js)
+    swearVoice: 'auto', // 'swear' mode: 'auto' (by the speaker's pitch) | 'male' | 'female'
     words: DEFAULT_WORDS,
     lookahead: true, // read YouTube's downloaded audio ahead of time: no delay when possible
     autoDelay: true, // pick the shortest safe delay for this computer

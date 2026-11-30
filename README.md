@@ -19,6 +19,7 @@ computer; no audio leaves the browser.
 | Setting | What it does |
 |---|---|
 | **Bleep / Silence** | Plays a tone over caught words, or mutes them. |
+| **“Swear”** | Mutes the word and says “swear” in its place, in a male or female voice (recorded once, `sounds/`), picked by the speaker's pitch or set by hand. By default it's said the way the speaker said the swear (pitch contour, length, loudness; `lookahead/swear-shaper.js`, no model weights, 5–16 ms per swear). No extra delay. |
 | **Delay → Automatic** | Measures how fast Whisper runs on this computer and holds the video back only as long as needed. Untick to set a fixed delay. |
 | **Word cover** | Extra silence before and after each caught word. |
 | **Speech model** | Tiny (default, fastest), Base (more accurate, tighter cuts, slower) or Small. |
