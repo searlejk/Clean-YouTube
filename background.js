@@ -43,6 +43,12 @@ chrome.runtime.onInstalled.addListener(async () => {
     const add = ['arse', 'arses', 'arsehole*'].filter((w) => !words.map((x) => String(x).toLowerCase()).includes(w));
     if (add.length) patch.words = [...words, ...add];
   }
+  // v5: "pussy"/"pussies" were missing (a Joe Rogan clip's "pussies" got through).
+  if ((stored.settingsVersion || 1) < 5 && Array.isArray(stored.words)) {
+    const words = patch.words || stored.words;
+    const add = ['pussy', 'pussies'].filter((w) => !words.map((x) => String(x).toLowerCase()).includes(w));
+    if (add.length) patch.words = [...words, ...add];
+  }
   patch.settingsVersion = PF.SETTINGS_VERSION;
   await chrome.storage.sync.set(patch);
 });

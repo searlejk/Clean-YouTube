@@ -46,7 +46,7 @@ VOICED_DB = 25.0  # under the loudest low band = not voiced
 
 # Most likely first where a starred word fits more than one ("d***": damn, not dick).
 ROOTS = ["motherfuck", "fuck", "bullshit", "shit", "bitch", "asshole", "ass", "goddamn", "damn", "bastard",
-         "arsehole", "arse", "dickhead", "dick", "piss", "cunt", "cock", "crap", "hell", "whore", "slut", "prick", "twat", "wanker"]
+         "arsehole", "arse", "dickhead", "dick", "piss", "cunt", "cock", "crap", "hell", "whore", "slut", "pussies", "pussy", "prick", "twat", "wanker"]
 ENDINGS = ["", "s", "ing", "er", "in", "ed", "ers", "es", "y", "ty", "ting", "ter", "ters", "ted", "head", "hole", "holes"]
 _FORMS = [r + e for r in ROOTS for e in ENDINGS]
 _STARRED = re.compile(r"[A-Za-z]*\*+[A-Za-z*]*")

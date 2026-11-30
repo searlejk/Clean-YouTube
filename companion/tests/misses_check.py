@@ -5,6 +5,7 @@ catches now.
 
 missed:   caught if a found swear overlaps at least 30% of the reported time
 leftover: caught if a found swear's cut (soundStart..soundEnd) covers it all
+false:    (replaced but wasn't a swear) right if no found swear overlaps it now
 other:    listed only
 
 --reprocess runs offline.py on each video first (current code), so the
@@ -75,10 +76,15 @@ def main():
                 continue
             total += 1
             sw = caught(m, swears)
+            if m["kind"] == "false":
+                ok = sw is None
+                hit += ok
+                print(f"{'ok ' if ok else 'BAD'} {v} {m['start']:7.2f}-{m['end']:.2f} {m['word']!r} (not a swear): {'left alone' if ok else 'still replaced as ' + repr(sw['swear'])}")
+                continue
             hit += sw is not None
             got = f"caught as {sw['swear']!r} {sw.get('soundStart', sw['start']):.2f}-{sw.get('soundEnd', sw['end']):.2f}" if sw else "NOT caught"
             print(f"{'ok ' if sw else 'MISS'} {v} {m['start']:7.2f}-{m['end']:.2f} {m['word']!r} ({m['kind']}): {got}")
-    print(f"\ncaught {hit} of {total} reported swears")
+    print(f"\nright on {hit} of {total} reports")
     sys.exit(0 if hit == total else 1)
 
 

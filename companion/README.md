@@ -92,7 +92,11 @@ WeSpeaker ResNet34 (who's speaking, 27 MB) and, for processed videos,
 Meta's wav2vec2-lv-60-espeak-cv-ft (phoneme recognizer that hears where each
 swear's first and last sounds really are, 1.26 GB, `companion/phonemes.py`;
 download with `huggingface_hub.snapshot_download("facebook/wav2vec2-lv-60-espeak-cv-ft",
-local_dir="companion/models/wav2vec2-lv-60-espeak-cv-ft")`);
+local_dir="companion/models/wav2vec2-lv-60-espeak-cv-ft")`) and SpeechBrain's
+SepFormer (whamr16k, 113 MB, `companion/overlap.py`: splits two people
+talking at once so a swear under someone else's words is heard; needs
+`pip install speechbrain==1.1.2` and `snapshot_download("speechbrain/sepformer-whamr16k",
+local_dir="companion/models/sepformer-whamr16k", ignore_patterns=["optimizer.ckpt"])`);
 the Whisper models go to the Hugging Face cache.
 
 ## IndexTTS2 (editor only, optional)

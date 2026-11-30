@@ -94,6 +94,7 @@
       <select id="kind">
         <option value="missed">Not replaced at all</option>
         <option value="leftover">Part of it still heard</option>
+        <option value="false">Replaced, but it wasn’t a swear</option>
         <option value="other">Something else</option>
       </select>
       <input id="note" placeholder="Note (optional): who said it, what it sounded like">
@@ -118,7 +119,7 @@ let pid = null, which = 'final', data = { swears: [], suspects: [] }, mine = [],
 let box = null; // {a, b}
 let view = { t0: 0, t1: 1 }; // seconds shown in the detail strip
 let stopAt = null, raf = null, drag = null;
-const KINDS = { missed: 'Not replaced', leftover: 'Part still heard', other: 'Other' };
+const KINDS = { missed: 'Not replaced', leftover: 'Part still heard', false: 'Not a swear', other: 'Other' };
 const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 
 async function api(path, body) {

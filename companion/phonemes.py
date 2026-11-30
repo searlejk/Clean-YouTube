@@ -67,7 +67,7 @@ def last_sound(word):
     w = re.sub(r"(?<=[a-z]{3})s$", "", w) if not w.endswith(("ss", "ass", "arse")) else w  # plural: last sound before the s
     for end, s in (("ing", {"ŋ", "n", "ɪ"}), ("in", {"n", "ŋ", "ɪ"}), ("er", {"ɚ", "ə", "ɹ", "ɜː", "ɐ", "ɜ"}), ("ed", {"t", "d"}),
                    ("tch", SH), ("ch", SH), ("sh", SH), ("ck", K), ("ss", {"s", "z"}), ("se", {"s", "z"}), ("mn", {"m", "n"}),
-                   ("ll", {"l", "ɫ", "o", "ʊ"}), ("le", {"l", "ɫ"}), ("y", {"i", "iː", "ɪ"}), ("rd", {"d", "t", "ɾ"})):
+                   ("ll", {"l", "ɫ", "o", "ʊ"}), ("le", {"l", "ɫ"}), ("y", {"i", "iː", "ɪ", "ᵻ"}), ("rd", {"d", "t", "ɾ"})):
         if w.endswith(end):
             return s
     return {"k": K, "t": T, "s": {"s", "z"}, "m": {"m", "n"}, "l": {"l", "ɫ"}, "d": {"d", "t", "ɾ"}, "p": {"p", "b"},

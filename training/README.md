@@ -10,7 +10,7 @@ object per line), made with the review page
 | `video` | project folder in `media/` (YouTube id, plus `-start-end` for a section) |
 | `start`, `end` | where the swear is heard, in seconds of the video |
 | `word` | what was said |
-| `kind` | `missed` (not replaced at all), `leftover` (part of it still heard), `other` |
+| `kind` | `missed` (not replaced at all), `leftover` (part of it still heard), `false` (replaced, but it wasn't a swear), `other` |
 | `note` | anything else (who said it, why it may have been missed) |
 | `added`, `by` | when, and who reported it |
 

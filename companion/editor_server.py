@@ -252,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(400, {"error": "needs what was said and an end after the start"})
                 items = read_misses()
                 items.append({"id": uuid.uuid4().hex[:10], "video": pid, "start": a, "end": b, "word": word,
-                              "kind": body.get("kind") if body.get("kind") in ("missed", "leftover", "other") else "missed",
+                              "kind": body.get("kind") if body.get("kind") in ("missed", "leftover", "false", "other") else "missed",
                               "note": str(body.get("note", "")).strip(), "added": time.strftime("%Y-%m-%d %H:%M"), "by": "review page"})
                 write_misses(items)
                 return self.send(200, [m for m in items if m["video"] == pid])

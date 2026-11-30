@@ -26,7 +26,7 @@
   // "fucking"): each * is one letter, first fitting form wins. Same lists as
   // companion/swearcheck.py uncensor(); used to pick the right stand-in.
   const ROOTS = ['motherfuck', 'fuck', 'bullshit', 'shit', 'bitch', 'asshole', 'ass', 'goddamn', 'damn', 'bastard',
-    'arsehole', 'arse', 'dickhead', 'dick', 'piss', 'cunt', 'cock', 'crap', 'hell', 'whore', 'slut', 'prick', 'twat', 'wanker'];
+    'arsehole', 'arse', 'dickhead', 'dick', 'piss', 'cunt', 'cock', 'crap', 'hell', 'whore', 'slut', 'pussies', 'pussy', 'prick', 'twat', 'wanker'];
   const ENDINGS = ['', 's', 'ing', 'er', 'in', 'ed', 'ers', 'es', 'y', 'ty', 'ting', 'ter', 'ters', 'ted', 'head', 'hole', 'holes'];
   const FORMS = ROOTS.flatMap((r) => ENDINGS.map((e) => r + e));
   function uncensor(form) {

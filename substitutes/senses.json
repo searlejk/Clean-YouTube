@@ -780,6 +780,21 @@
    "subs": [
     "duck"
    ]
+  },
+  {
+   "id": "pussy.coward",
+   "swear": "pussy",
+   "meaning": "calling someone weak or cowardly, as in 'don't be a pussy'",
+   "examples": [
+    "don't be a pussy",
+    "they were a bunch of pussies",
+    "you're such a pussy"
+   ],
+   "subs": [
+    "wimp{}",
+    "wuss{}",
+    "chicken{}"
+   ]
   }
  ]
 }

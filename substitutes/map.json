@@ -44,6 +44,10 @@
   "bastard": {
    "token": "bastard\\w*",
    "default": "bastard.insult"
+  },
+  "pussy": {
+   "token": "pussy|pussies",
+   "default": "pussy.coward"
   }
  },
  "rules": [

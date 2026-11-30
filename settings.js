@@ -30,6 +30,8 @@
     'pissing',
     'whore*',
     'slut*',
+    'pussy',
+    'pussies',
     'prick*',
     'twat*',
     'wanker*',
@@ -37,7 +39,7 @@
   ];
 
   // Names and phrases that contain a listed word but aren't swearing.
-  const DEFAULT_ALLOW = ['Dick Van Dyke', 'Moby Dick', 'Dick Tracy', 'Philip K Dick', 'Dick Cheney', 'cock a doodle doo'];
+  const DEFAULT_ALLOW = ['pussy cat', 'pussycat', 'pussy willow', 'Dick Van Dyke', 'Moby Dick', 'Dick Tracy', 'Philip K Dick', 'Dick Cheney', 'cock a doodle doo'];
 
   // Replace mode: funny stand-ins, said in the speaker's own voice.
   // Single words: first matching pattern wins (lowercase, * = anything).
@@ -50,7 +52,7 @@
     ['goddamn*', 'gosh darn'], ['goddam*', 'gosh darn'], ['damn*', 'dagnabbit'], ['hell', 'heck'],
     ['dickhead*', 'doofus'], ['dick*', 'doofus'], ['cocksucker*', 'rascal'], ['cock*', 'rooster'],
     ['pissed', 'peeved'], ['pissing', 'tinkling'], ['piss', 'tinkle'],
-    ['whore*', 'hooligan'], ['slut*', 'hooligan'], ['prick*', 'pickle'], ['twat*', 'twit'],
+    ['whore*', 'hooligan'], ['slut*', 'hooligan'], ['pussies', 'wimps'], ['pussy', 'wimp'], ['prick*', 'pickle'], ['twat*', 'twit'],
     ['wanker*', 'wally'], ['cunt*', 'numpty'],
   ];
   // Phrases: the words around a swear change what fits. Each word of the
@@ -120,7 +122,7 @@
     'tiny.en': { label: 'Whisper tiny', timestampLag: { start: 0.25, end: -0.05 } },
   };
 
-  const SETTINGS_VERSION = 4;
+  const SETTINGS_VERSION = 5;
 
   root.PF = { DEFAULTS, DEFAULT_WORDS, DEFAULT_ALLOW, FUNNY_WORDS, FUNNY_PHRASES, MODELS, COMPANION_MODELS, SETTINGS_VERSION };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

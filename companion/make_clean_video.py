@@ -99,7 +99,10 @@ def plan_all(project, fits, mine, presets, engine):
         if str(i) in mine:  # yours from the editor, as you left it
             out[str(i)] = {**DEFAULTS, **mine[str(i)]}
             continue
-        s = {**DEFAULTS, **presets.get(str(sw["speaker"]), {}), "say": sw["say"], "auto": True, "engine": engine, "check": False}
+        # Said over someone else: the sentence around it is the other person's, so
+        # IndexTTS2 would copy the wrong words and delivery; OmniVoice says the word alone.
+        s = {**DEFAULTS, **presets.get(str(sw["speaker"]), {}), "say": sw["say"], "auto": True,
+             "engine": "omni" if sw.get("overlap") else engine, "check": False}
         f = fits[i]
         if f:
             s.update(say=f["say"], place=f["place"], allowed=f["allowed"], speed=f["speed"], span=f["span"])

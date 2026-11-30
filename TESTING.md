@@ -9,6 +9,14 @@ arrow) and check the version number shown matches the one below.
 
 ---
 
+## Swears said over someone else (Nero 2:57 "f***ing slut")
+
+- [ ] **Remade Nero clip.** At 2:57 the "f***ing slut" said under "that dude
+      just killed himself" should be replaced while the other person's words
+      stay. Note whether the other voice sounds muffled there (it's rebuilt
+      from the separated track) and whether the stand-in sounds like the right
+      person.
+
 ## Review page: report swears that got through
 
 - [ ] **Report a swear.** Run `companion/.venv/bin/python companion/editor_server.py`,

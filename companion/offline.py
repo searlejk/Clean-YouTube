@@ -10,7 +10,7 @@ Writes media/<id>/:
                 stand-in (same logic as the extension), speaker
   voices/speaker<N>.wav + voices.json   clean voice sample per speaker (step 9)
 """
-import json, subprocess, sys, time
+import json, re, subprocess, sys, time
 from pathlib import Path
 import numpy as np
 import soundfile
@@ -72,6 +72,15 @@ def relisten(asr, v16, words, has_swear, al, sr=16000):
 SPOT_CHUNK_S = 20.0  # keyword spotting runs on the whole voice track in chunks this long (1 s overlap)
 SUSPECT_SCORE = -0.25  # spotter hits Whisper didn't confirm are kept as suspects (review page) from this score up,
 SUSPECT_MIN_S = 0.15  # at least this long, and only if the phoneme model hears the word's first and last sounds there
+# When Whisper writes a sound-alike instead ("pauses" for "pussies"), the swear
+# wins if all three agree: the spotter is this sure, the phoneme model hears its
+# first and last sounds, and Whisper's word is spelled like it. Not for words
+# under 4 letters ("as" would pass for "ass").
+STRONG_SCORE = -0.15
+ALIKE = 0.5  # spelling similarity of Whisper's word to the swear (difflib ratio)
+# Even with no sound-alike ("places" for "pussies"), a spotter this sure on a
+# word of 5+ letters whose first and last sounds the phoneme model hears wins.
+SURE_SCORE = -0.1
 
 
 def sounds_like(ph, v16, h, sr=16000):
@@ -125,6 +134,21 @@ def spot_swears(asr, v16, words, swear_list, word_list, al, ph=None, sr=16000):
         ws = [{"text": uncensor(w.word).strip(), "start": a0 + w.start, "end": a0 + w.end} for sg in segs for w in sg.words]
         new = [w for w in ws if swear_list.is_swear(w["text"]) and w["start"] < h["end"] + 0.3 and h["start"] - 0.3 < w["end"]]
         if not new:
+            import difflib
+
+            core = h["word"].strip("*").split()[-1]
+            # Whisper's words there: from listening again, and from the first pass.
+            near = [w for w in ws + words if w["start"] < h["end"] and h["start"] < w["end"]]
+            alike = sorted(((difflib.SequenceMatcher(None, re.sub(r"[^a-z]", "", w["text"].lower()), core).ratio(), w) for w in near),
+                           key=lambda q: -q[0])
+            ok_alike = len(core) >= 4 and h["score"] >= STRONG_SCORE and alike and alike[0][0] >= ALIKE
+            ok_sure = len(core) >= 5 and h["score"] >= SURE_SCORE and bool(near)
+            if (ok_alike or ok_sure) and sounds_like(ph, v16, h, sr):
+                w = alike[0][1] if alike else {"text": "", "start": h["start"], "end": h["end"]}
+                words[:] = [x for x in words if not (x["start"] < w["end"] - 0.02 and w["start"] + 0.02 < x["end"])]
+                words.append({"text": core, "start": w["start"], "end": w["end"], "spotted": round(h["score"], 3), "heardAs": w["text"]})
+                confirmed += 1
+                continue
             if h["score"] >= SUSPECT_SCORE and h["end"] - h["start"] >= SUSPECT_MIN_S and sounds_like(ph, v16, h, sr):
                 suspects.append({"word": h["word"].strip("*"), "start": h["start"], "end": h["end"], "score": h["score"], "whisper": " ".join(w["text"] for w in ws)})
             continue
@@ -237,6 +261,16 @@ def main():
     steps["second swear detector (keyword spotting + Whisper check)"] = time.time() - tt
     (out / "suspects.json").write_text(json.dumps(suspects, indent=1))
     print(f"second detector: {confirmed} swears Whisper had missed, {len(suspects)} suspects left for review")
+    # Swears said while someone else talks: split the voices and listen to each (overlap.py).
+    tt = time.time()
+    try:
+        from overlap import OverlapFinder
+
+        added, two = OverlapFinder().find(v16, words, swear_list, asr, al, out / "overlap")
+        print(f"overlapping voices: {two} chunks with two people talking, {added} swears only the quieter voice said")
+    except Exception as e:
+        print(f"overlap check skipped ({type(e).__name__}: {e})")
+    steps["overlapping voices (separate + transcribe each)"] = time.time() - tt
     steps["align swear windows (wav2vec2)"] = t_align
     mark[0] = time.time()
     print(f"aligned {aligned_windows} windows with swears (the rest keep Whisper's timings)")
@@ -271,6 +305,12 @@ def main():
             inside = [w for w in words if sw["start"] - 0.02 <= (w["start"] + w["end"]) / 2 <= sw["end"] + 0.02] or [{"text": sw["swear"]}]
             w0 = max(0.0, sw["start"] - 1.2)
             x16 = v16[int(w0 * 16000): int((sw["end"] + 1.2) * 16000)]
+            ov = next((w["overlap"] for w in inside if w.get("overlap")), None)
+            if ov:  # said over someone else: listen to the swearer's own separated voice
+                sw["overlap"] = ov
+                me, _ = soundfile.read(str(out / ov["me"]), dtype="float32")
+                w0 = max(ov["t0"], sw["start"] - 1.2)
+                x16 = me[int((w0 - ov["t0"]) * 16000): int((sw["end"] + 1.2 - ov["t0"]) * 16000)]
             a, b, info = ph.find(x16, w0, inside[0]["text"], inside[-1]["text"], sw["start"], sw["end"])
             sw["soundBy"] = {"first": info["first"], "last": info["last"], "heard": info["heard"]}
             if info.get("moved"):  # Whisper had it in the wrong place: move the swear (and its word) to where it's heard
@@ -291,6 +331,26 @@ def main():
     vc.update(store, stream, words, word_list)
     meta = vc.save(store, stream, out / "voices")
     step("pick voice samples")
+    over = [sw for sw in swears if sw.get("overlap")]
+    if over:  # the label came from the mix (the louder voice): match the swearer's own voice to a speaker
+        emb = Embedder.shared()
+        refs = {}
+        for k in meta:
+            f = out / "voices" / f"speaker{k}.wav"
+            if f.exists():
+                y, ysr = soundfile.read(str(f), dtype="float32", always_2d=True)
+                e = emb.embed(resample(y.mean(axis=1)[None], int(round(len(y) * 16000 / ysr)))[0])
+                if e is not None:
+                    refs[int(k)] = e
+        for sw in over:
+            me, _ = soundfile.read(str(out / sw["overlap"]["me"]), dtype="float32")
+            e = emb.embed(me)
+            sims = {k: float(e @ r) for k, r in refs.items()} if e is not None else {}
+            best = max(sims, key=sims.get) if sims else None
+            sw["overlap"]["speakerSim"] = {str(k): round(v, 3) for k, v in sims.items()}
+            if best is not None and sims[best] >= 0.3:
+                sw["speaker"] = best
+        (out / "swears.json").write_text(json.dumps(swears, indent=1))
     speakers = sorted({w.get("speaker") for w in words if w.get("speaker") is not None})
     print(f"{len(swears)} swears, {len(speakers)} speakers; voice samples: " + ", ".join(f"speaker {k}: {v['seconds']} s" for k, v in meta.items()))
     print(f"done in {time.time() - t0:.0f} s -> {out}")

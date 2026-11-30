@@ -485,8 +485,8 @@ class Editor:
         same voice (local_pieces), else None (the speaker's sample)."""
         if s["ref_on"] and s["ref_pieces"]:
             return s["ref_pieces"]
-        if not s.get("ref_local", True) or sw is None:
-            return None
+        if not s.get("ref_local", True) or sw is None or sw.get("overlap"):
+            return None  # said over someone else: the speech around it is the other person's
         k = (str(project.dir), round(sw["start"], 3), round(sw["end"], 3))
         if k not in self.local:
             self.local[k] = local_pieces(project, sw, s["ref_seconds"] if s["ref_on"] else 6.0)
@@ -682,6 +682,16 @@ class Editor:
         g0 = max(0, int((cover0 - c0 - 0.03) * SR))
         g1 = min(out.shape[1], int((cover1 - c0 + 0.05) * SR))
         bg = project.slice("background", c0, c1)
+        ov = own.get("overlap")
+        if ov:  # said over someone else: keep the other person's voice under the gap (overlap.py)
+            other, osr = soundfile.read(str(project.dir / ov["other"]), dtype="float32")
+            other = _resample(other, osr, SR)
+            a = int((ov["t0"] - c0) * SR)
+            i0, j0 = max(0, a), max(0, -a)
+            n = min(bg.shape[1] - i0, len(other) - j0)
+            if n > 0:
+                bg = bg.copy()
+                bg[:, i0:i0 + n] += other[None, j0:j0 + n]
         fade = int((0.02 if s["blend_on"] else 0.008) * SR)
         env = np.ones(out.shape[1], np.float32)
         env[g0:g1] = 0
