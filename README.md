@@ -3,10 +3,10 @@
 **C S 452 final report:** [docs/final-report.md](docs/final-report.md). The finished extension mutes each swear or covers it with a soft beep, live, with no delay.
 
 A Chrome extension that removes profanity from YouTube videos as they play. It
-doesn't use YouTube's captions. Instead it holds the video back a moment,
-transcribes the audio locally with OpenAI's Whisper model, and bleeps or
-silences the words you choose before you hear them. Everything runs on your
-computer; no audio leaves the browser.
+doesn't use YouTube's captions. Instead it reads the audio YouTube has already
+downloaded, transcribes it a few seconds ahead with OpenAI's Whisper model, and
+covers each swear with a soft beep (or silence) before you hear it, with no
+delay. Everything runs on your computer; no audio leaves the browser.
 
 ## Demo
 
