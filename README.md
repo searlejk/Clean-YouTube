@@ -30,6 +30,29 @@ computer; no audio leaves the browser.
 
 ## How it works
 
+### From audio in to clean audio out
+
+```mermaid
+flowchart TD
+    A["🎬 YouTube video plays<br/>(the player has already downloaded<br/>20–100 s of audio ahead)"] --> B["Read-ahead tap<br/>grabs the downloaded audio<br/>before it's heard"]
+    B --> C["Decode to 16 kHz mono<br/>(WebCodecs Opus decoder)"]
+    C --> D{"Companion app<br/>running?"}
+    D -- "no: in the browser" --> E["🤖 Whisper Tiny<br/>speech → words + timestamps<br/>(transformers.js, WebGPU)"]
+    D -- "yes: on the Mac" --> F["🤖 Whisper small.en<br/>speech → words<br/>(faster-whisper, Mac GPU)"]
+    F --> G["🤖 wav2vec2 aligner<br/>exact start/end of each word<br/>(ONNX)"]
+    E --> H["Word timeline<br/>(saved per video for instant rewatching)"]
+    G --> H
+    H --> I["Swear check<br/>your word list + allow list<br/>(wildcards, phrases)"]
+    I --> J["Mute window for each swear<br/>scheduled ~6 s before it plays,<br/>timed to the video clock"]
+    J --> K["🔇 Silence or 🔔 soft beep<br/>exactly over the word"]
+    A -. "audio + picture, no delay" .-> K
+    K --> L["🎧 Clean audio to you"]
+```
+
+The 🤖 steps are the AI models, all running on your own computer (no audio is uploaded). Everything after them is plain code.
+
+### Under the hood
+
 ```
 <video> ─► Web Audio ─┬─► DelayNode (delay) ─► mute / bleep ─► speakers
                       └─► capture worklet ─► 16 kHz ─► Whisper (offscreen worker) ─► word timestamps
