@@ -1,0 +1,133 @@
+{
+ "project": "h6a_Br9tAKQ",
+ "url": "https://www.youtube.com/watch?v=h6a_Br9tAKQ",
+ "section": null,
+ "video_seconds": 800.7,
+ "total_seconds": 8410.9,
+ "engine": "index",
+ "index_fell_back": {
+  "0": "RuntimeError: not starting IndexTTS2: it needs ~12 GB and only 10.0 GB of memory is free (close other apps or programs using models)",
+  "9": "RuntimeError: stopped IndexTTS2: it grew to 13.0 GB (limit 12 GB on this 16 GB Mac). Try a shorter sentence, or use OmniVoice"
+ },
+ "steps": {
+  "1 download": 3.1,
+  "2 process (offline.py)": 7827.3,
+  "3 fit + make the stand-ins (IndexTTS2)": 451.3,
+  "4 export (mix, Whisper check, video)": 129.2
+ },
+ "process_steps": {
+  "decode audio (ffmpeg)": 1.29,
+  "separate voice/music + speaker fingerprints": 6271.23,
+  "write tracks": 2.55,
+  "load Whisper + aligner": 1.85,
+  "transcribe (Whisper)": 254.57,
+  "second swear detector (keyword spotting + Whisper check)": 355.43,
+  "overlapping voices (separate + transcribe each)": 900.99,
+  "align swear windows (wav2vec2)": 7.83,
+  "label + merge speakers": 3.08,
+  "find swears + their sound edges": 7.37,
+  "pick voice samples": 0.27
+ },
+ "swears": [
+  {
+   "index": 0,
+   "start": 176.24,
+   "say": "stuff",
+   "why": null,
+   "heard": "They might not be able to read that stuff. I guess they could see.",
+   "ok": true,
+   "yours": false,
+   "fit": "stuff"
+  },
+  {
+   "index": 1,
+   "start": 187.15,
+   "say": "stinking",
+   "why": null,
+   "heard": "at me like I'm like I'm thinking this is very",
+   "ok": true,
+   "yours": false,
+   "fit": "stinking"
+  },
+  {
+   "index": 2,
+   "start": 189.6,
+   "say": "biscuit",
+   "why": null,
+   "heard": "insane to me though like it look at how",
+   "ok": true,
+   "yours": false,
+   "fit": "biscuit"
+  },
+  {
+   "index": 3,
+   "start": 374.56,
+   "say": "darn",
+   "why": null,
+   "heard": "that kind of thing would work. Doing cool though, the way it can.",
+   "ok": true,
+   "yours": false,
+   "fit": "darn"
+  },
+  {
+   "index": 4,
+   "start": 376.49,
+   "say": "butt",
+   "why": null,
+   "heard": "the way it can call the last number with just the double...",
+   "ok": true,
+   "yours": false,
+   "fit": "butt"
+  },
+  {
+   "index": 5,
+   "start": 396.498,
+   "say": "shoot",
+   "why": null,
+   "heard": "one to me.",
+   "ok": true,
+   "yours": false,
+   "fit": "shoot"
+  },
+  {
+   "index": 6,
+   "start": 399.62,
+   "say": "cow",
+   "why": null,
+   "heard": "Holy, my Alexa just went off.",
+   "ok": true,
+   "yours": false,
+   "fit": "cow"
+  },
+  {
+   "index": 7,
+   "start": 704.22,
+   "say": "really",
+   "why": null,
+   "heard": "I wanna actually like really throw this thing on the ground.",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 8,
+   "start": 720.439,
+   "say": "shoot",
+   "why": null,
+   "heard": "here.",
+   "ok": true,
+   "yours": false,
+   "fit": "shoot"
+  },
+  {
+   "index": 9,
+   "start": 783.96,
+   "say": "butt",
+   "why": null,
+   "heard": "Have I ever used these? My butt get caught in a second.",
+   "ok": true,
+   "yours": false,
+   "fit": "butt"
+  }
+ ]
+}

@@ -98,7 +98,7 @@
 
   const DEFAULTS = {
     enabled: true,
-    mode: 'bleep', // 'bleep' | 'silence' | 'swear' (says "swear" in a male or female voice) | 'replace'
+    mode: 'bleep', // 'bleep' (a soft beep) | 'silence'. ('swear' and 'replace' are experiments, not offered in the popup.)
     swearShape: true, // 'swear' mode: give it the speaker's pitch, length and loudness (lookahead/swear-shaper.js)
     swearClone: true, // 'swear' mode with the companion app: said in the speaker's own voice (MeanVC2)
     swearVoice: 'auto', // 'swear' mode: 'auto' (by the speaker's pitch) | 'male' | 'female'
@@ -108,7 +108,7 @@
     delay: 3, // seconds the video and audio are held back when autoDelay is off
     model: 'tiny.en',
     useCompanion: true, // use (and start) the companion app when it's installed; off = only the built-in model
-    bleepVolume: 0.25,
+    bleepVolume: 0.2,
     cover: 0.25, // extra seconds muted before and after each caught word
     showBadge: true,
     muteUntilReady: false, // keep the sound off until the model has loaded
@@ -126,7 +126,7 @@
     'tiny.en': { label: 'Whisper tiny', timestampLag: { start: 0.25, end: -0.05 } },
   };
 
-  const SETTINGS_VERSION = 5;
+  const SETTINGS_VERSION = 6;
 
   root.PF = { DEFAULTS, DEFAULT_WORDS, DEFAULT_ALLOW, FUNNY_WORDS, FUNNY_PHRASES, MODELS, COMPANION_MODELS, SETTINGS_VERSION };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

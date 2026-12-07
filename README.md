@@ -1,5 +1,7 @@
 # Clean YouTube (Clean Ears)
 
+**C S 452 final report:** [docs/final-report.md](docs/final-report.md). The finished extension mutes each swear or covers it with a soft beep, live, with no delay.
+
 A Chrome extension that removes profanity from YouTube videos as they play. It
 doesn't use YouTube's captions. Instead it holds the video back a moment,
 transcribes the audio locally with OpenAI's Whisper model, and bleeps or
@@ -18,8 +20,7 @@ computer; no audio leaves the browser.
 
 | Setting | What it does |
 |---|---|
-| **Bleep / Silence** | Plays a tone over caught words, or mutes them. |
-| **“Swear”** | Mutes the word and says “swear” in its place, in a male or female voice (recorded once, `sounds/`), picked by the speaker's pitch or set by hand. By default it's said the way the speaker said the swear (pitch contour, length, loudness; `lookahead/swear-shaper.js`, no model weights, 5–16 ms per swear). No extra delay. |
+| **Bleep / Silence** | Plays a soft tone over caught words (a low, rounded beep that eases in and out, not the sharp TV bleep), or just mutes them. The beep follows the YouTube volume. |
 | **Delay → Automatic** | Measures how fast Whisper runs on this computer and holds the video back only as long as needed. Untick to set a fixed delay. |
 | **Word cover** | Extra silence before and after each caught word. |
 | **Speech model** | Tiny (default, fastest), Base (more accurate, tighter cuts, slower) or Small. |

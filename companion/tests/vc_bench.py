@@ -128,7 +128,10 @@ class MeanVC2:
         return self.m.speaker(load(ref, 16000, REF_S))
 
     def convert(self, src, spk, plain):
-        return self.m.convert(load(src, 16000), spk), 16000
+        from loudness import loudness
+
+        loud = loudness(load(src, 48000), 48000)  # what the extension sends: the shaped clip's level
+        return self.m.convert(load(src, 16000), spk, loudness_target=loud), 16000
 
 MODELS = {
     "openvoice": {

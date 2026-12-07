@@ -1,0 +1,307 @@
+{
+ "project": "WJhCrJ_JLuk",
+ "url": "https://www.youtube.com/watch?v=WJhCrJ_JLuk",
+ "section": null,
+ "video_seconds": 470.7,
+ "total_seconds": 9486.7,
+ "engine": "index",
+ "index_fell_back": {
+  "0": "RuntimeError: not starting IndexTTS2: it needs ~12 GB and only 11.2 GB of memory is free (close other apps or programs using models)",
+  "1": "RuntimeError: not starting IndexTTS2: it needs ~12 GB and only 11.3 GB of memory is free (close other apps or programs using models)",
+  "2": "RuntimeError: not starting IndexTTS2: it needs ~12 GB and only 11.3 GB of memory is free (close other apps or programs using models)",
+  "3": "RuntimeError: not starting IndexTTS2: it needs ~12 GB and only 11.3 GB of memory is free (close other apps or programs using models)",
+  "4": "RuntimeError: not starting IndexTTS2: it needs ~12 GB and only 11.3 GB of memory is free (close other apps or programs using models)",
+  "20": "RuntimeError: stopped IndexTTS2: it grew to 13.0 GB (limit 12 GB on this 16 GB Mac). Try a shorter sentence, or use OmniVoice"
+ },
+ "steps": {
+  "1 download": 0.0,
+  "2 process (offline.py)": 6427.2,
+  "3 fit + make the stand-ins (IndexTTS2)": 2353.7,
+  "4 export (mix, Whisper check, video)": 705.8
+ },
+ "process_steps": {
+  "decode audio (ffmpeg)": 0.62,
+  "separate voice/music + speaker fingerprints": 100.34,
+  "write tracks": 2.85,
+  "load Whisper + aligner": 1.47,
+  "transcribe (Whisper)": 142.44,
+  "second swear detector (keyword spotting + Whisper check)": 411.19,
+  "overlapping voices (separate + transcribe each)": 4830.27,
+  "align swear windows (wav2vec2)": 13.04,
+  "label + merge speakers": 3.36,
+  "find swears + their sound edges": 909.88,
+  "pick voice samples": 0.32
+ },
+ "swears": [
+  {
+   "index": 0,
+   "start": 14.68,
+   "say": "butt",
+   "why": null,
+   "heard": "to check out this girl's as he was driving.",
+   "ok": true,
+   "yours": false,
+   "fit": "butt"
+  },
+  {
+   "index": 1,
+   "start": 18.3,
+   "say": "butt",
+   "why": null,
+   "heard": "I'm here, look at that ass. But, like, he needs a cab drive.",
+   "ok": false,
+   "yours": false,
+   "fit": "butt"
+  },
+  {
+   "index": 2,
+   "start": 29.08,
+   "say": "canoodling",
+   "why": null,
+   "heard": "animals that were from canoodling and eating so much that",
+   "ok": true,
+   "yours": false,
+   "fit": "canoodling"
+  },
+  {
+   "index": 3,
+   "start": 42.09,
+   "say": "really",
+   "why": null,
+   "heard": "They had a good time. Really? Why haven't I been drinking it?",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 4,
+   "start": 44.44,
+   "say": "really",
+   "why": null,
+   "heard": "and throw it off and be like, yeah, really? See a lion kill that guy.",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 5,
+   "start": 48.27,
+   "say": "butt",
+   "why": null,
+   "heard": "Guys fight to death with swords in front of them",
+   "ok": true,
+   "yours": false,
+   "fit": "butt"
+  },
+  {
+   "index": 6,
+   "start": 57.982,
+   "say": "stuff",
+   "why": null,
+   "heard": "You boys get stuff. We're like, let's go.",
+   "ok": true,
+   "yours": false,
+   "fit": "stuff"
+  },
+  {
+   "index": 7,
+   "start": 62.9,
+   "say": "toast",
+   "why": null,
+   "heard": "I went to the Coliseum in Tunisia and there's no bad seats.",
+   "ok": true,
+   "yours": false,
+   "fit": "toast"
+  },
+  {
+   "index": 8,
+   "start": 72.846,
+   "say": "rooster",
+   "why": null,
+   "heard": "I went to a rooster in Puerto Rico.",
+   "ok": true,
+   "yours": false,
+   "fit": "rooster"
+  },
+  {
+   "index": 9,
+   "start": 152.52,
+   "say": "really",
+   "why": null,
+   "heard": "using it really the Roman Empire",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 10,
+   "start": 177.7,
+   "say": "shoot",
+   "why": null,
+   "heard": "And then that dude just killed himself.",
+   "ok": true,
+   "yours": false,
+   "fit": "shoot"
+  },
+  {
+   "index": 11,
+   "start": 178.07,
+   "say": "hooligan",
+   "why": null,
+   "heard": "And that dude just killed himself.",
+   "ok": true,
+   "yours": false,
+   "fit": "hooligan"
+  },
+  {
+   "index": 12,
+   "start": 179.9,
+   "say": "jerk",
+   "why": null,
+   "heard": "Chopped his shirt off.",
+   "ok": true,
+   "yours": false,
+   "fit": "jerk"
+  },
+  {
+   "index": 13,
+   "start": 182.15,
+   "say": "neck",
+   "why": null,
+   "heard": "banging on the other common of his wife.",
+   "ok": true,
+   "yours": false,
+   "fit": "neck"
+  },
+  {
+   "index": 14,
+   "start": 184.05,
+   "say": "on earth",
+   "why": null,
+   "heard": "wife what on earth Nero made sport",
+   "ok": true,
+   "yours": false,
+   "fit": "on earth"
+  },
+  {
+   "index": 15,
+   "start": 216.168,
+   "say": "jerk",
+   "why": null,
+   "heard": "I mean you think that sure",
+   "ok": true,
+   "yours": false,
+   "fit": "jerk"
+  },
+  {
+   "index": 16,
+   "start": 218.93,
+   "say": "hooligan",
+   "why": null,
+   "heard": "She was a hooligan.",
+   "ok": true,
+   "yours": false,
+   "fit": "hooligan"
+  },
+  {
+   "index": 17,
+   "start": 272.136,
+   "say": "fudge",
+   "why": null,
+   "heard": "Can I fuck my wife-ish?",
+   "ok": true,
+   "yours": false,
+   "fit": "fudge"
+  },
+  {
+   "index": 18,
+   "start": 352.27,
+   "say": "shoot",
+   "why": null,
+   "heard": "to make it up some blood labels. Exactly.",
+   "ok": true,
+   "yours": false,
+   "fit": "shoot"
+  },
+  {
+   "index": 19,
+   "start": 359.16,
+   "say": "toast",
+   "why": null,
+   "heard": "This guy's life was so toasted after this",
+   "ok": true,
+   "yours": false,
+   "fit": "toast"
+  },
+  {
+   "index": 20,
+   "start": 388.16,
+   "say": "on earth",
+   "why": null,
+   "heard": "What the fuck on Earth? The worst life ever.",
+   "ok": true,
+   "yours": false,
+   "fit": "on earth"
+  },
+  {
+   "index": 21,
+   "start": 405.15,
+   "say": "stinking",
+   "why": null,
+   "heard": "I mean, if you tie your stinking skirt that way...",
+   "ok": true,
+   "yours": false,
+   "fit": "stinking"
+  },
+  {
+   "index": 22,
+   "start": 407.009,
+   "say": "toast",
+   "why": null,
+   "heard": "skirt that way for toast for five years of",
+   "ok": true,
+   "yours": false,
+   "fit": "toast"
+  },
+  {
+   "index": 23,
+   "start": 411.63,
+   "say": "jerk",
+   "why": null,
+   "heard": "of hell the guy who chopped his jerk off is dead two guys pass",
+   "ok": true,
+   "yours": false,
+   "fit": "jerk"
+  },
+  {
+   "index": 24,
+   "start": 442.62,
+   "say": "really",
+   "why": null,
+   "heard": "Come, catcher, have you memorized your lines?",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 25,
+   "start": 444.07,
+   "say": "really",
+   "why": null,
+   "heard": "memorize your lines.",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 26,
+   "start": 444.65,
+   "say": "really",
+   "why": null,
+   "heard": "lines. It's right. No, no, no.",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  }
+ ]
+}

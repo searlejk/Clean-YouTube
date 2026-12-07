@@ -387,7 +387,7 @@ async def transcribe_job(engine, msg, send):
     try:
         samples = pcm16_to_float32(msg["pcm16"])
         offset = float(msg.get("offset") or 0)
-        voice = await voice_stem(engine, msg.get("stream"), offset, len(samples))
+        voice = await voice_stem(engine, msg.get("stream"), offset, len(samples), msg.get("playhead"))
         t0 = time.perf_counter()
         words, text, hits = await engine.transcribe(samples if voice is None else voice, offset)
         diar = engine.stems.streams.get(msg.get("stream"), {}).get("diar") if engine.stems else None
@@ -515,7 +515,7 @@ VC_REF_S = 8.0  # seconds of the speaker before the swear used as their voice
 VC_BUCKET_S = 20.0  # one speaker fingerprint per stretch this long (it takes ~1 s)
 
 
-def _vc_job(engine, clip, ref, key):
+def _vc_job(engine, clip, ref, key, loud=None):
     if engine.vc is None:
         from meanvc2 import MeanVC2
 
@@ -528,12 +528,8 @@ def _vc_job(engine, clip, ref, key):
         if len(engine.vc_targets) > 64:
             engine.vc_targets.pop(next(iter(engine.vc_targets)))
     t1 = time.perf_counter()
-    out = engine.vc.convert(clip, target)
+    out = engine.vc.convert(clip, target, loudness_target=loud)  # as loud as the speaker (perceived loudness)
     t2 = time.perf_counter()
-    # same loudness as the shaped clip it came from
-    a, b = float(np.sqrt(np.mean(clip ** 2))), float(np.sqrt(np.mean(out ** 2)))
-    if b > 1e-6:
-        out = out * min(a / b, 0.98 / (np.abs(out).max() + 1e-9))
     return out, (t1 - t0) * 1000, (t2 - t1) * 1000
 
 
@@ -557,7 +553,8 @@ async def vc_swear_job(engine, msg, send):
                 ref = resample(got[0].mean(axis=0, keepdims=True), len(ref))[0].astype(np.float32)
                 used = "voice"
         key = (msg.get("stream"), int(ref_from // VC_BUCKET_S), used)
-        out, spk_ms, conv_ms = await asyncio.get_running_loop().run_in_executor(engine.vc_pool, _vc_job, engine, clip, ref, key)
+        out, spk_ms, conv_ms = await asyncio.get_running_loop().run_in_executor(engine.vc_pool, _vc_job, engine, clip, ref, key,
+                                                                       float(msg["loudness"]) if msg.get("loudness") is not None else None)
         reply.update(clip=int16_b64(out[None]), speaker_ms=round(spk_ms, 1), convert_ms=round(conv_ms, 1), ref=used)
     except Exception as e:
         reply["error"] = str(e)
@@ -568,7 +565,10 @@ async def vc_swear_job(engine, msg, send):
         pass
 
 
-async def voice_stem(engine, stream, offset, n):
+NOW_S = 3.0  # a window starting within this of the playhead is needed now: never wait for the voice
+
+
+async def voice_stem(engine, stream, offset, n, playhead=None):
     """The separated voice for n samples (16 kHz) from `offset`, as mono 16 kHz,
     waiting if that stretch is still being separated; else None. A window far
     ahead of the playhead can wait longer than one about to be heard."""
@@ -576,10 +576,16 @@ async def voice_stem(engine, stream, offset, n):
         log.debug("window %.1f s: mix (no stream id or separation off)", offset)
         return None
     t0, t1 = offset, offset + n / SR
-    ph = engine.stems.streams.get(stream, {}).get("playhead")
+    # The playhead sent with the request is current; the stem one is only
+    # updated every couple of seconds, so it's stale right after a seek.
+    ph = float(playhead) if playhead is not None else engine.stems.streams.get(stream, {}).get("playhead")
     # The extension schedules mutes ~6 s before a word plays, so a window
-    # starting `ahead` seconds out can spend about ahead - 7 s waiting.
-    wait = STEM_WAIT_S if ph is None else min(STEM_WAIT_FAR_S, max(STEM_WAIT_S, t0 - ph - SAFE_MARGIN_S))
+    # starting `ahead` seconds out can spend about ahead - 7 s waiting; one
+    # at the playhead (a start or seek) is needed now and takes the mix.
+    if ph is not None and t0 - ph < NOW_S:
+        wait = 0.0
+    else:
+        wait = STEM_WAIT_S if ph is None else min(STEM_WAIT_FAR_S, max(STEM_WAIT_S, t0 - ph - SAFE_MARGIN_S))
     deadline = time.monotonic() + wait
     while True:
         got = engine.stems.get(stream, t0, t1)

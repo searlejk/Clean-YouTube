@@ -20,7 +20,9 @@ const save = process.argv.includes('--save');
 function decode(file, sr, ss, t) {
   const args = ['-loglevel', 'error'];
   if (ss != null) args.push('-ss', String(ss), '-t', String(t));
-  args.push('-i', file, '-ar', String(sr), '-ac', '1', '-f', 'f32le', '-');
+  // average the channels like the extension's decoder (ffmpeg's own -ac 1 is ~3 dB hotter)
+  const stereo = file.endsWith('.flac');
+  args.push('-i', file, ...(stereo ? ['-af', 'pan=mono|c0=0.5*c0+0.5*c1'] : ['-ac', '1']), '-ar', String(sr), '-f', 'f32le', '-');
   const b = execFileSync('ffmpeg', args, { maxBuffer: 1 << 28 });
   return new Float32Array(b.buffer, b.byteOffset, b.length / 4).slice();
 }
@@ -57,13 +59,16 @@ for (const w of swears) {
   const said = decode(src, 16000, a, b - a);
   const saidF0 = median(S.track(said, 16000).f0);
   const voice = saidF0 && saidF0 < 160 ? 'male' : 'female';
-  const r = S.shape(clips[voice], said, 16000, b - a);
+  const before = decode(src, 16000, Math.max(0, a - 2.5), Math.min(2.4, a));
+  const r = S.shape(clips[voice], said, 16000, b - a, before);
+  const outL = S.loudness(r.samples, SR);
+  const loudOk = r.info.loudness.target == null || Math.abs(outL - r.info.loudness.target) < 1.5;
   const gotF0 = median(S.track(r.samples, SR).f0);
   const lenOk = Math.abs(r.samples.length / SR - Math.min(b - a, clips[voice].dur * 2)) < 0.02;
   const pitchOk = !saidF0 || (gotF0 && Math.abs(Math.log2(gotF0 / saidF0)) < 0.25); // within a minor third
-  ok += lenOk && pitchOk;
+  ok += lenOk && pitchOk && loudOk;
   worst = Math.max(worst, r.info.ms);
-  console.log(`${a.toFixed(2)} ${w.swear.padEnd(9)} said ${String(Math.round(saidF0)).padStart(3)} Hz -> ${voice.padEnd(6)} shaped ${String(Math.round(gotF0)).padStart(3)} Hz, ${(r.samples.length / SR).toFixed(2)} s (asked ${(b - a).toFixed(2)}), ${r.info.ms} ms ${lenOk && pitchOk ? 'ok' : 'CHECK'}`);
+  console.log(`${a.toFixed(2)} ${w.swear.padEnd(9)} said ${String(Math.round(saidF0)).padStart(3)} Hz -> ${voice.padEnd(6)} shaped ${String(Math.round(gotF0)).padStart(3)} Hz, ${(r.samples.length / SR).toFixed(2)} s (asked ${(b - a).toFixed(2)}), ${r.info.ms} ms, loudness ${outL.toFixed(1)} (target ${r.info.loudness.target}, swear ${r.info.loudness.said}, before ${r.info.loudness.before}) ${lenOk && pitchOk && loudOk ? 'ok' : 'CHECK'}`);
   if (save) {
     const tag = a.toFixed(2);
     wav(path.join(out, `${tag}-said.wav`), said, 16000);

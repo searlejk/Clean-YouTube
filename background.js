@@ -49,6 +49,9 @@ chrome.runtime.onInstalled.addListener(async () => {
     const add = ['pussy', 'pussies'].filter((w) => !words.map((x) => String(x).toLowerCase()).includes(w));
     if (add.length) patch.words = [...words, ...add];
   }
+  // v6: the finished extension only bleeps (softly) or silences. Anyone on the
+  // experimental "swear" or Replace modes goes back to the beep.
+  if ((stored.settingsVersion || 1) < 6 && ['swear', 'replace'].includes(stored.mode)) patch.mode = 'bleep';
   patch.settingsVersion = PF.SETTINGS_VERSION;
   await chrome.storage.sync.set(patch);
 });

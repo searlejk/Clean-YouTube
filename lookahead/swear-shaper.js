@@ -74,8 +74,8 @@
     return out;
   }
 
-  // Loudness only (no pitch), for the shaped output.
-  function loudness(x, sr) {
+  // Loudness contour only (no pitch), for the shaped output.
+  function rmsTrack(x, sr) {
     const hop = Math.round(HOP_S * sr);
     const n = Math.round(FRAME_S * sr);
     const frames = Math.max(1, Math.floor((x.length - n) / hop) + 1);
@@ -99,6 +99,61 @@
       out[i] = w[w.length >> 1];
     }
     return out;
+  }
+
+  // BS.1770 K-weighting (high shelf, then high-pass), coefficients for `sr`.
+  function kweight(x, sr) {
+    const biquad = (inp, b, a) => {
+      const y = new Float64Array(inp.length);
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < inp.length; i++) {
+        const v = b[0] * inp[i] + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2;
+        (x2 = x1), (x1 = inp[i]), (y2 = y1), (y1 = v);
+        y[i] = v;
+      }
+      return y;
+    };
+    let f0 = 1681.974450955533, q = 0.7071752369554196;
+    let k = Math.tan((Math.PI * f0) / sr);
+    const vh = Math.pow(10, 3.999843853973347 / 20);
+    const vb = Math.pow(vh, 0.4996667741545416);
+    let a0 = 1 + k / q + k * k;
+    let y = biquad(x, [(vh + (vb * k) / q + k * k) / a0, (2 * (k * k - vh)) / a0, (vh - (vb * k) / q + k * k) / a0], [1, (2 * (k * k - 1)) / a0, (1 - k / q + k * k) / a0]);
+    (f0 = 38.13547087602444), (q = 0.5003270373238773);
+    k = Math.tan((Math.PI * f0) / sr);
+    a0 = 1 + k / q + k * k;
+    return biquad(y, [1, -2, 1], [1, (2 * (k * k - 1)) / a0, (1 - k / q + k * k) / a0]);
+  }
+
+  // Loudness of a short clip's active part (50 ms blocks, 25 ms hop, blocks
+  // 20 dB under the loudest left out), like companion/loudness.py. null if silent.
+  function loudness(x, sr) {
+    const y = kweight(x, sr);
+    const n = Math.round(0.05 * sr);
+    const h = Math.round(0.025 * sr);
+    const e = [];
+    if (y.length < n) {
+      let s = 0;
+      for (let i = 0; i < y.length; i++) s += y[i] * y[i];
+      if (y.length) e.push(s / y.length);
+    } else {
+      for (let i = 0; i + n <= y.length; i += h) {
+        let s = 0;
+        for (let k = i; k < i + n; k++) s += y[k] * y[k];
+        e.push(s / n);
+      }
+    }
+    const top = Math.max(0, ...e);
+    if (top <= 1e-12) return null;
+    const act = e.filter((v) => v > top * 0.01);
+    return -0.691 + 10 * Math.log10(act.reduce((a, b) => a + b, 0) / act.length);
+  }
+
+  // Bends samples over 0.8 smoothly towards 0.98 instead of turning the whole clip down.
+  function softLimit(v) {
+    const a = Math.abs(v);
+    if (a <= 0.8) return v;
+    return Math.sign(v) * (0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18));
   }
 
   function median(a) {
@@ -150,7 +205,7 @@
 
   // Re-pitch and re-time `clip` to the swear the speaker said (`said`, 16 kHz
   // or any rate `saidSr`, covering just the word) and make it `seconds` long.
-  function shape(clip, said, saidSr, seconds) {
+  function shape(clip, said, saidSr, seconds, context = null) {
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const sr = clip.sr;
     const st = track(said, saidSr);
@@ -202,7 +257,7 @@
     const out = y.subarray(0, n);
 
     // loudness: follow the speaker's envelope, at their level
-    const yt = loudness(out, sr);
+    const yt = rmsTrack(out, sr);
     const target01 = (u) => at(st, st.rms, st.offset + u * Math.max(0, saidDur - 2 * st.offset));
     let saidPeak = 0;
     for (const v of st.rms) saidPeak = Math.max(saidPeak, v);
@@ -217,15 +272,16 @@
       const g = have > 0.05 ? Math.min(3, Math.max(0.2, want / have)) : 1;
       out[i] *= g;
     }
-    let pk = 0;
-    let e = 0;
-    for (let i = 0; i < n; i++) {
-      pk = Math.max(pk, Math.abs(out[i]));
-      e += out[i] * out[i];
-    }
-    const outRms = Math.sqrt(e / Math.max(1, n));
-    const level = outRms > 0 ? Math.min(saidPeak / outRms, 0.95 / (pk || 1)) : 1;
-    for (let i = 0; i < n; i++) out[i] *= level;
+    // level: the speaker's perceived loudness (BS.1770 K-weighting, as
+    // companion/loudness.py) for the swear itself, but never more than 1 LU
+    // under their speech just before it, so a mumbled swear isn't replaced
+    // by something quieter than the voice around it
+    const sayL = loudness(said, saidSr);
+    const ctxL = context && context.length ? loudness(context, saidSr) : null;
+    const want = sayL == null ? ctxL : ctxL == null ? sayL : Math.max(sayL, ctxL - 1);
+    const haveL = loudness(out, sr);
+    const level = want != null && haveL != null ? Math.pow(10, (want - haveL) / 20) : 1;
+    for (let i = 0; i < n; i++) out[i] = softLimit(out[i] * level);
     // short fades so the edges never click
     const fade = Math.min(Math.round(0.008 * sr), n >> 2);
     for (let i = 0; i < fade; i++) {
@@ -244,11 +300,12 @@
         seconds: +D.toFixed(3),
         stretch: +alpha.toFixed(2),
         pitchRatio: ratios.length ? +median(ratios).toFixed(2) : 1,
+        loudness: { said: sayL && +sayL.toFixed(1), before: ctxL && +ctxL.toFixed(1), target: want && +want.toFixed(1), gainDb: +(20 * Math.log10(level || 1)).toFixed(1) },
         contour: contour ? [Math.round(contour[0]), Math.round(contour[contour.length >> 1]), Math.round(contour[contour.length - 1])] : null,
       },
     };
   }
 
-  root.PFSwearShaper = { analyze, shape, track };
+  root.PFSwearShaper = { analyze, shape, track, loudness };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.PFSwearShaper;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

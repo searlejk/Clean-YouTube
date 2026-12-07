@@ -1,0 +1,461 @@
+{
+ "project": "p1X11aLACso-160-460",
+ "url": "https://www.youtube.com/watch?v=p1X11aLACso",
+ "section": [
+  160.0,
+  460.0
+ ],
+ "video_seconds": 300.0,
+ "total_seconds": 1384.6,
+ "engine": "index",
+ "index_fell_back": {
+  "0": "no voice sample for this speaker",
+  "1": "RuntimeError: not starting IndexTTS2: it needs ~12 GB and only 10.5 GB of memory is free (close other apps or programs using models)",
+  "6": "RuntimeError: stopped IndexTTS2: it grew to 13.0 GB (limit 12 GB on this 16 GB Mac). Try a shorter sentence, or use OmniVoice",
+  "16": "RuntimeError: stopped IndexTTS2: it grew to 13.0 GB (limit 12 GB on this 16 GB Mac). Try a shorter sentence, or use OmniVoice",
+  "21": "RuntimeError: stopped IndexTTS2: it grew to 13.0 GB (limit 12 GB on this 16 GB Mac). Try a shorter sentence, or use OmniVoice",
+  "26": "RuntimeError: stopped IndexTTS2: it grew to 13.0 GB (limit 12 GB on this 16 GB Mac). Try a shorter sentence, or use OmniVoice",
+  "35": "RuntimeError: stopped IndexTTS2: it grew to 13.0 GB (limit 12 GB on this 16 GB Mac). Try a shorter sentence, or use OmniVoice",
+  "27": "RuntimeError: stopped IndexTTS2: it grew to 13.0 GB (limit 12 GB on this 16 GB Mac). Try a shorter sentence, or use OmniVoice"
+ },
+ "steps": {
+  "1 download": 0.0,
+  "2 process (offline.py)": 374.0,
+  "3 fit + make the stand-ins (IndexTTS2)": 794.9,
+  "4 export (mix, Whisper check, video)": 215.6
+ },
+ "process_steps": {
+  "decode audio (ffmpeg)": 0.2,
+  "separate voice/music + speaker fingerprints": 36.94,
+  "write tracks": 0.99,
+  "load Whisper + aligner": 1.19,
+  "transcribe (Whisper)": 85.88,
+  "second swear detector (keyword spotting + Whisper check)": 217.51,
+  "align swear windows (wav2vec2)": 16.57,
+  "label + merge speakers": 1.35,
+  "find swears + their sound edges": 10.85,
+  "pick voice samples": 0.05
+ },
+ "swears": [
+  {
+   "index": 0,
+   "start": 7.465,
+   "say": "really",
+   "why": "no voice sample for this speaker",
+   "heard": "It's not the only thing you take care of.",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 1,
+   "start": 11.67,
+   "say": "heck",
+   "why": null,
+   "heard": "Clean up the pit, you bloody bastard.",
+   "ok": true,
+   "yours": false,
+   "fit": "heck"
+  },
+  {
+   "index": 2,
+   "start": 11.986,
+   "say": "rascal",
+   "why": null,
+   "heard": "Clean up the pit, you bloody bastard.",
+   "ok": false,
+   "yours": false,
+   "fit": "rascal"
+  },
+  {
+   "index": 3,
+   "start": 25.53,
+   "say": "really",
+   "why": null,
+   "heard": "What's going on? One raveli, one p",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 4,
+   "start": 27.39,
+   "say": "jerk",
+   "why": null,
+   "heard": "Are you? Jeff, I'll start again.",
+   "ok": true,
+   "yours": false,
+   "fit": "jerk"
+  },
+  {
+   "index": 5,
+   "start": 31.15,
+   "say": "buzz",
+   "why": null,
+   "heard": "That's your big deal. Why don't you...",
+   "ok": true,
+   "yours": false,
+   "fit": "buzz"
+  },
+  {
+   "index": 6,
+   "start": 32.52,
+   "say": "really",
+   "why": null,
+   "heard": "and then go on rolling and i sure",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 7,
+   "start": 33.94,
+   "say": "jerk",
+   "why": null,
+   "heard": "I'm sure",
+   "ok": true,
+   "yours": false,
+   "fit": "jerk"
+  },
+  {
+   "index": 8,
+   "start": 35.47,
+   "say": "really",
+   "why": null,
+   "heard": "What a really brilliant",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 9,
+   "start": 35.79,
+   "say": "really",
+   "why": null,
+   "heard": "What a really brilliant",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 10,
+   "start": 37.619,
+   "say": "buzz",
+   "why": null,
+   "heard": "Why are you f***ing-",
+   "ok": true,
+   "yours": false,
+   "fit": "buzz"
+  },
+  {
+   "index": 11,
+   "start": 50.794,
+   "say": "really",
+   "why": null,
+   "heard": "What's the big really sh- SHIT GO",
+   "ok": false,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 12,
+   "start": 51.714,
+   "say": "shoot",
+   "why": null,
+   "heard": "Really? Sure. Go!",
+   "ok": true,
+   "yours": false,
+   "fit": "shoot"
+  },
+  {
+   "index": 13,
+   "start": 52.564,
+   "say": "goob",
+   "why": null,
+   "heard": "Shut the f*** up! You're crazy!",
+   "ok": false,
+   "yours": false,
+   "fit": "goob"
+  },
+  {
+   "index": 14,
+   "start": 54.398,
+   "say": "really",
+   "why": null,
+   "heard": "You're pretty. F***. Guy, put...",
+   "ok": false,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 15,
+   "start": 61.811,
+   "say": "really",
+   "why": null,
+   "heard": "there bubbling like it's really heavy",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 16,
+   "start": 70.21,
+   "say": "toast",
+   "why": null,
+   "heard": "That's you? Yes, go on. F***!",
+   "ok": true,
+   "yours": false,
+   "fit": "toast"
+  },
+  {
+   "index": 17,
+   "start": 85.338,
+   "say": "really",
+   "why": null,
+   "heard": "No, really, 34 girl.",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 18,
+   "start": 89.32,
+   "say": "heck",
+   "why": null,
+   "heard": "I'm not going to be able to get anything on the pack with Steve on.",
+   "ok": true,
+   "yours": false,
+   "fit": "heck"
+  },
+  {
+   "index": 19,
+   "start": 111.037,
+   "say": "shoot",
+   "why": null,
+   "heard": "Well next time, see you. F*** P.",
+   "ok": false,
+   "yours": false,
+   "fit": "shoot"
+  },
+  {
+   "index": 20,
+   "start": 113.07,
+   "say": "pee",
+   "why": null,
+   "heard": "F*** P!",
+   "ok": false,
+   "yours": false,
+   "fit": "pee"
+  },
+  {
+   "index": 21,
+   "start": 119.98,
+   "say": "stinking",
+   "why": null,
+   "heard": "Stop knocking me like a single punch bag. Don't understand.",
+   "ok": true,
+   "yours": false,
+   "fit": "stinking"
+  },
+  {
+   "index": 22,
+   "start": 143.78,
+   "say": "really",
+   "why": null,
+   "heard": "You send me six, really, in courses like that again.",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 23,
+   "start": 147.09,
+   "say": "heck",
+   "why": null,
+   "heard": "I'll grab you by the house. Go for the name, I'll throw you on the street.",
+   "ok": true,
+   "yours": false,
+   "fit": "heck"
+  },
+  {
+   "index": 24,
+   "start": 150.45,
+   "say": "canoodling",
+   "why": null,
+   "heard": "You're not just canoodling a table of two there. We're sending six.",
+   "ok": true,
+   "yours": false,
+   "fit": "canoodling"
+  },
+  {
+   "index": 25,
+   "start": 154.64,
+   "say": "heck",
+   "why": null,
+   "heard": "Go ahead, all the lamb back and all the pecked pigeon back for you. Why?",
+   "ok": true,
+   "yours": false,
+   "fit": "heck"
+  },
+  {
+   "index": 26,
+   "start": 179.32,
+   "say": "stinking",
+   "why": null,
+   "heard": "Because this is a office stop.",
+   "ok": true,
+   "yours": false,
+   "fit": "stinking"
+  },
+  {
+   "index": 27,
+   "start": 182.66,
+   "say": "shoot",
+   "why": null,
+   "heard": "This is a dream, this is a p***, this is a p***, hey.",
+   "ok": false,
+   "yours": false,
+   "fit": "shoot"
+  },
+  {
+   "index": 28,
+   "start": 183.74,
+   "say": "pee",
+   "why": null,
+   "heard": "Shoot, this is a pancake.",
+   "ok": true,
+   "yours": false,
+   "fit": "pee"
+  },
+  {
+   "index": 29,
+   "start": 184.745,
+   "say": "jerks",
+   "why": null,
+   "heard": "Here's a poop cake. You, come here a minute.",
+   "ok": true,
+   "yours": false,
+   "fit": "jerks"
+  },
+  {
+   "index": 30,
+   "start": 207.58,
+   "say": "really",
+   "why": null,
+   "heard": "Tommy and you don't like that give me",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 31,
+   "start": 209.84,
+   "say": "buzz",
+   "why": null,
+   "heard": "Give me a notice. Call me.",
+   "ok": true,
+   "yours": false,
+   "fit": "buzz"
+  },
+  {
+   "index": 32,
+   "start": 211.83,
+   "say": "buzz",
+   "why": null,
+   "heard": "Call me, call me. That's not us.",
+   "ok": true,
+   "yours": false,
+   "fit": "buzz"
+  },
+  {
+   "index": 33,
+   "start": 217.92,
+   "say": "stinking",
+   "why": null,
+   "heard": "can do right thinking about you",
+   "ok": true,
+   "yours": false,
+   "fit": "stinking"
+  },
+  {
+   "index": 34,
+   "start": 218.88,
+   "say": "shoot",
+   "why": null,
+   "heard": "right thinking right off",
+   "ok": true,
+   "yours": false,
+   "fit": "shoot"
+  },
+  {
+   "index": 35,
+   "start": 245.459,
+   "say": "jerks",
+   "why": null,
+   "heard": "paper, I, I, I...",
+   "ok": true,
+   "yours": false,
+   "fit": "jerks"
+  },
+  {
+   "index": 36,
+   "start": 254.83,
+   "say": "heck",
+   "why": null,
+   "heard": "got a blue parcel on them.",
+   "ok": true,
+   "yours": false,
+   "fit": "heck"
+  },
+  {
+   "index": 37,
+   "start": 268.043,
+   "say": "really",
+   "why": null,
+   "heard": "out. Yes, really. On the left.",
+   "ok": true,
+   "yours": false,
+   "fit": "really"
+  },
+  {
+   "index": 38,
+   "start": 278.239,
+   "say": "heck",
+   "why": null,
+   "heard": "Smart, immaculate, and a heck of a blue plaster.",
+   "ok": true,
+   "yours": false,
+   "fit": "heck"
+  },
+  {
+   "index": 39,
+   "start": 280.13,
+   "say": "shoot",
+   "why": null,
+   "heard": "See you in class now!",
+   "ok": true,
+   "yours": false,
+   "fit": "shoot"
+  },
+  {
+   "index": 40,
+   "start": 281.58,
+   "say": "buzz",
+   "why": null,
+   "heard": "Go buy some white glasses.",
+   "ok": true,
+   "yours": false,
+   "fit": "buzz"
+  },
+  {
+   "index": 41,
+   "start": 292.846,
+   "say": "shoot",
+   "why": null,
+   "heard": "Who knows? Bookshooter. It's acceptable that you wear...",
+   "ok": true,
+   "yours": false,
+   "fit": "shoot"
+  }
+ ]
+}

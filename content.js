@@ -42,6 +42,7 @@
     return { before: ALIGNED_COVER.before + extra, after: ALIGNED_COVER.after + extra };
   }
   const RAMP = 0.008; // short fades avoid clicks
+  const BLEEP_FADE = 0.04; // the beep eases in and out (the mute itself stays tight)
   const MERGE_GAP = 0.05;
 
   // Automatic delay = the shortest hold-back that still lets a word be heard,
@@ -252,13 +253,24 @@
     readyGain = ctx.createGain();
     delayNode.connect(censorGain).connect(flushGain).connect(readyGain).connect(ctx.destination);
 
-    const osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.value = 1000;
+    // A soft beep, not the sharp 1 kHz TV bleep: a low tone with a quiet fifth
+    // above it, rounded off by a low-pass filter, faded in and out (BLEEP_FADE).
     bleepGain = ctx.createGain();
     bleepGain.gain.value = 0;
-    osc.connect(bleepGain).connect(ctx.destination);
-    osc.start();
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 1400;
+    tone.Q.value = 0.5;
+    tone.connect(bleepGain).connect(ctx.destination);
+    for (const [hz, level] of [[523.25, 1], [784, 0.25]]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = hz;
+      const g = ctx.createGain();
+      g.gain.value = level * 0.8;
+      osc.connect(g).connect(tone);
+      osc.start();
+    }
     loadSwearClips();
 
     ctx.onstatechange = updateBadges;
@@ -661,7 +673,8 @@
     const r = look.timeline.read(m.start, m.end);
     if (!r || r.covered < 0.8 || r.samples.length < 800) return null;
     const t0 = performance.now();
-    const out = PFSwearShaper.shape(swearInfo[voice] || swearInfo.male, r.samples, 16000, (m.end - m.start) / (rate || 1));
+    const c = look.timeline.read(Math.max(0, m.start - 2.5), Math.max(0, m.start - 0.1)); // their speech just before
+    const out = PFSwearShaper.shape(swearInfo[voice] || swearInfo.male, r.samples, 16000, (m.end - m.start) / (rate || 1), c && c.covered > 0.8 ? c.samples : null);
     const buffer = ctx.createBuffer(1, out.samples.length, swearInfo.male.sr);
     buffer.copyToChannel(out.samples, 0);
     out.info.totalMs = +(performance.now() - t0).toFixed(1);
@@ -700,7 +713,8 @@
     const id = nextCloneId++;
     cloneJobs.set(id, { clip, sentAt: performance.now() });
     clip.cloneId = id;
-    port.postMessage({ type: 'vcSwear', id, stream: look.src, ref_from: r0, clip: float32ToPcm16Base64(to16k(samples, sr)), ref: float32ToPcm16Base64(ref.samples) });
+    const loud = clip.info.loudness && clip.info.loudness.target; // the level the shaped one was set to
+    port.postMessage({ type: 'vcSwear', id, stream: look.src, ref_from: r0, loudness: loud == null ? null : loud, clip: float32ToPcm16Base64(to16k(samples, sr)), ref: float32ToPcm16Base64(ref.samples) });
   }
 
   function onCloned(msg) {
@@ -848,26 +862,30 @@
 
     const g = censorGain.gain;
     const b = bleepGain.gain;
-    const vol = settings.mode === 'bleep' ? settings.bleepVolume : 0;
+    const v = activeVideo();
+    const player = v ? (v.muted ? 0 : v.volume) : 1; // the beep follows the YouTube volume and mute
+    const vol = settings.mode === 'bleep' ? settings.bleepVolume * player : 0;
     g.cancelAndHoldAtTime(now);
     b.cancelAndHoldAtTime(now);
     for (const iv of intervals) {
       const rampStart = iv.s - RAMP;
-      if (rampStart > now) {
-        g.setValueAtTime(1, rampStart);
-        b.setValueAtTime(0, rampStart);
-      }
+      if (rampStart > now) g.setValueAtTime(1, rampStart);
       const full = Math.max(iv.s, now + RAMP);
       g.linearRampToValueAtTime(0, full);
-      b.linearRampToValueAtTime(vol, full);
       g.setValueAtTime(0, Math.max(iv.e, full));
-      b.setValueAtTime(vol, Math.max(iv.e, full));
       g.linearRampToValueAtTime(1, Math.max(iv.e, full) + RAMP);
-      b.linearRampToValueAtTime(0, Math.max(iv.e, full) + RAMP);
+    }
+    for (const iv of intervals) {
+      const fadeStart = iv.s - BLEEP_FADE;
+      if (fadeStart > now) b.setValueAtTime(0, fadeStart);
+      const full = Math.max(iv.s, now + BLEEP_FADE);
+      b.linearRampToValueAtTime(vol, full);
+      b.setValueAtTime(vol, Math.max(iv.e, full));
+      b.linearRampToValueAtTime(0, Math.max(iv.e, full) + BLEEP_FADE);
     }
     if (!intervals.length) {
       g.linearRampToValueAtTime(1, now + RAMP);
-      b.linearRampToValueAtTime(0, now + RAMP);
+      b.linearRampToValueAtTime(0, now + BLEEP_FADE);
     }
     try {
       scheduleSwearClips();
@@ -1439,7 +1457,9 @@
   // above takes over.
   const LOOKAHEAD_MIN = 3; // seconds of transcript needed ahead to play without delay
   const LOOKAHEAD_GUARD = 1; // hold again if it gets this thin mid-play
-  const HOLD_MAX_MS = 4000; // the first Whisper pass after loading can take ~3 s
+  const HOLD_MAX_MS = 4000; // give up on reading ahead this soon if no audio has been decoded at the playhead
+  const HOLD_SEEK_MAX_MS = 12000; // with audio there, keep holding (like buffering) up to this long rather than
+  // fall back to the delay line, which takes ~4 s more to fill and rewinds the picture by the delay
   const SCHEDULE_AHEAD = 6; // upcoming seconds of words turned into mutes
   let mode = 'delay'; // 'delay' | 'lookahead'
   let fallbackReason = null; // why the delay line is in use, for the label
@@ -1757,7 +1777,11 @@
       if (!transcribeReady()) return reject(new Error('engine not ready'));
       const id = nextTranscribeId++;
       transcribeJobs.set(id, { resolve, reject });
-      port.postMessage({ type: 'transcribe', id, offset, stream, pcm16: float32ToPcm16Base64(samples) });
+      const v = (stream && videoForSrc(stream)) || activeVideo();
+      // where the viewer is right now: the companion lets a window at the
+      // playhead skip waiting for the separated voice (after a seek)
+      const playhead = v ? v.currentTime : null;
+      port.postMessage({ type: 'transcribe', id, offset, stream, playhead, pcm16: float32ToPcm16Base64(samples) });
     });
   }
 
@@ -2004,7 +2028,9 @@
       if (!holding || holding.video !== video) return; // cancelled (user paused / navigated)
       const look = lookFor(video);
       const ok = look && transcriptAhead(look, video) >= LOOKAHEAD_MIN;
-      if (ok || performance.now() - started > HOLD_MAX_MS) {
+      const waited = performance.now() - started;
+      const audioThere = look && look.timeline.readyAhead(video.currentTime) >= 1;
+      if (ok || waited > HOLD_SEEK_MAX_MS || (waited > HOLD_MAX_MS && !audioThere)) {
         holding = null;
         if (ok) enterLookahead(video);
         else enterDelayMode();

@@ -68,7 +68,12 @@
       const end = this.duration();
       let from = this.words.coveredUntil(p);
       const fresh = from == null; // nothing transcribed at the playhead (start/seek)
-      if (fresh) from = Math.max(0, p - 0.2);
+      if (fresh) {
+        from = Math.max(0, p - 0.2);
+        // After a seek YouTube's audio can start right at the playhead, so the
+        // 0.2 s before it may never arrive: start where the audio is.
+        if (this.timeline.readyAhead(from, 1) < 0.5 && this.timeline.readyAhead(p, 1) >= 0.5) from = p;
+      }
       if (from >= end - 0.05 || from - p > this.maxAheadSec) return null;
 
       const ready = this.timeline.readyAhead(from, this.windowSec + this.overlapSec + 0.5);
@@ -127,6 +132,14 @@
       return { from, to: from + len, audioFrom: from - left, audioTo: from + len + right, cut, noSpeech };
     }
 
+    // A seek moved the playhead to an untranscribed spot away from `job`.
+    staleAfterSeek(job) {
+      const p = this.playhead();
+      if (p == null || Number.isNaN(p)) return false;
+      if (p >= job.from - 1 && p <= job.to) return false; // still the window being heard
+      return this.words.coveredUntil(p) == null && Math.abs(job.from - p) > 2;
+    }
+
     async loop(generation) {
       while (this.running && generation === this.generation) {
         const job = this.next();
@@ -149,12 +162,29 @@
           this.words.addWindow(job.from, job.to, []);
           this.stats.silentWindows++;
         } else {
-          try {
-            const res = await this.transcribe(samples, job.audioFrom);
-            this.words.addWindow(job.from, job.to, res.words || []);
-            this.stats.whisperMs += performance.now() - t0;
-            this.stats.audioSec += samples.length / SR;
-          } catch (e) {
+          // The answer is kept whenever it comes, but after a seek the loop
+          // doesn't wait for a window that's now far from the playhead: the
+          // new spot is asked for at once (the old window may be waiting in
+          // the companion for voice separation for several seconds).
+          const req = this.transcribe(samples, job.audioFrom).then(
+            (res) => {
+              this.words.addWindow(job.from, job.to, res.words || []);
+              this.stats.whisperMs += performance.now() - t0;
+              this.stats.audioSec += samples.length / SR;
+              return 'done';
+            },
+            () => 'error'
+          );
+          let outcome = null;
+          req.then((o) => (outcome = o));
+          while (outcome == null && this.running && generation === this.generation && !this.staleAfterSeek(job)) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          if (outcome == null) {
+            this.stats.abandoned = (this.stats.abandoned || 0) + 1;
+            continue;
+          }
+          if (outcome === 'error') {
             this.stats.errors++;
             await new Promise((r) => setTimeout(r, this.idleMs * 3));
             continue;

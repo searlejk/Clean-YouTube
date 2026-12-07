@@ -155,7 +155,7 @@ class MeanVC2:
             out.append(self._process(c))
         return np.concatenate(out)
 
-    def convert(self, y, target):
+    def convert(self, y, target, match_loudness=True, loudness_target=None):
         """Mono 16 kHz clip -> the same clip in the target voice, same length.
         The stream's output is aligned with its input sample for sample (the
         buffering only delays when it comes out), so a short lead-in and a
@@ -165,4 +165,10 @@ class MeanVC2:
         tail = np.zeros(3 * self.CHUNK, np.float32)  # flush the stream
         o = self.run_stream(np.concatenate([pre, y, tail]), target)
         out = o[len(pre):len(pre) + len(y)]
-        return np.pad(out, (0, len(y) - len(out))) if len(out) < len(y) else out
+        out = np.pad(out, (0, len(y) - len(out))) if len(out) < len(y) else out
+        if match_loudness:  # as loud as the clip it was made from (perceived loudness, loudness.py)
+            from loudness import loudness, match
+
+            # the caller's target if given (the extension measures it at full bandwidth), else the clip's own
+            out = match(out, 16000, loudness_target if loudness_target is not None else loudness(y, 16000))
+        return out

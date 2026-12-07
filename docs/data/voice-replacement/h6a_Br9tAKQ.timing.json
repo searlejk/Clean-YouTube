@@ -1,0 +1,16 @@
+{
+ "video_seconds": 800.7,
+ "steps": {
+  "decode audio (ffmpeg)": 1.29,
+  "separate voice/music + speaker fingerprints": 6271.23,
+  "write tracks": 2.55,
+  "load Whisper + aligner": 1.85,
+  "transcribe (Whisper)": 254.57,
+  "second swear detector (keyword spotting + Whisper check)": 355.43,
+  "overlapping voices (separate + transcribe each)": 900.99,
+  "align swear windows (wav2vec2)": 7.83,
+  "label + merge speakers": 3.08,
+  "find swears + their sound edges": 7.37,
+  "pick voice samples": 0.27
+ }
+}
