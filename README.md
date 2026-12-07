@@ -10,9 +10,9 @@ computer; no audio leaves the browser.
 
 ## Demo
 
-[![Demo video: Clean Ears covering a swear with a soft beep, with no delay](docs/media/demo-osha-soft-beep.png)](docs/media/demo-osha-soft-beep.mp4)
+https://github.com/user-attachments/assets/3a462462-3297-4888-a792-dd71eb83c35a
 
-**[▶ Watch the demo (15 s, with sound)](docs/media/demo-osha-soft-beep.mp4)**. It's 10:12–10:27 of Polygon's OSHA Unraveled video, with exactly what Clean Ears played over it: the swear at 10:25 is muted and covered by the soft beep, with no delay.
+15 s with sound: 10:12–10:27 of Polygon's OSHA Unraveled video, with exactly what Clean Ears played over it. The swear at 10:25 is muted and covered by the soft beep, with no delay. (File in the repo: [docs/media/demo-osha-soft-beep.mp4](docs/media/demo-osha-soft-beep.mp4).)
 
 ## Install
 

@@ -10,7 +10,7 @@ Clean YouTube (the "Clean Ears" Chrome extension) removes swearing from any YouT
 
 ## Demo
 
-[![Demo: Clean Ears covering a swear with a soft beep (click to play, with sound)](media/demo-osha-soft-beep.png)](media/demo-osha-soft-beep.mp4)
+https://github.com/user-attachments/assets/3a462462-3297-4888-a792-dd71eb83c35a
 
 **[▶ demo-osha-soft-beep.mp4](media/demo-osha-soft-beep.mp4)** (15 s, with sound; only the video itself is shown). This is a clip from Polygon's "Smash Bros. owes millions of dollars in OSHA violations | Unraveled" (10:12–10:27) with exactly what Clean Ears played over it.
 - The swear at 10:25 is muted and covered by the soft beep, at the exact mute window the extension scheduled live (10:24.91–10:25.60, set up 5.9 s ahead, with no delay).
