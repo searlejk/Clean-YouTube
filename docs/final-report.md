@@ -92,11 +92,9 @@ erDiagram
 
 ## What I learned
 
-1. **You don't need a delay to filter "live".** I first held the video back 3 s so Whisper could listen ahead. Then I found YouTube's player buffers 20–100 s of audio ahead of the playhead, and its Media Source can be tapped and decoded. Transcribing that buffered audio lets the extension play with **0 s delay**. On a 13-minute video every mute was scheduled 5–6 s before the word, with none late.
-2. **Small models are fast enough; accuracy is the real limit.** Whisper Tiny in the browser ran 7–13× faster than real time and kept up easily. But it missed less common swears (it hears "wh***" as "her"), and anything said while someone else talks. Speed was never the bottleneck; catching every word was.
-3. **Word timing matters as much as the words.** Whisper's timestamps run up to ~0.8 s late, so the start of a swear ("f", "sh") leaked through. Forced alignment (wav2vec2) and a phoneme model placed word edges to within a few milliseconds, so a short mute covers the whole word and nothing else.
-4. **Measure the budget, then pick the model.** For the voice-cloning experiment I benchmarked models under the same conditions. A 14M-parameter model (MeanVC2, 8-bit) cloned a word in ~33 ms, against a 6 s window, while a big expressive model took far too long. The same habit found why jumping around was slow: a stale request for the old spot sat waiting up to 8 s.
-5. **"Same volume" means perceived loudness, not energy.** Matching clips by RMS left some 12–15 dB too quiet. Switching to the broadcast loudness measure (K-weighting) brought every test clip within 1 dB of the speaker.
+1. **Flow diagrams are super useful** for planning out how different models will interact with each other.
+2. **The best tools are sometimes way too bulky** for the job you need completed.
+3. **It's important to take laws and regulations into consideration** for projects, so that you don't create something that isn't allowed to be published at all.
 
 ## Does the project integrate with AI?
 
