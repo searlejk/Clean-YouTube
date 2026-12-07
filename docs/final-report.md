@@ -6,7 +6,7 @@ C S 452 Final Project. Repo: <https://github.com/searlejk/Clean-YouTube>
 
 Clean YouTube (the "Clean Ears" Chrome extension) removes swearing from any YouTube video while you watch it. It needs no captions and runs entirely on your own computer. It reads the audio YouTube has already downloaded, transcribes it seconds ahead of the playhead with a local Whisper model, and **mutes each swear or covers it with a soft beep** before you hear it. The video plays with no added delay.
 
-**The finished, working project is the mute / soft-beep extension.** I also built and measured a much heavier experiment: replacing each swear with a clean word in the speaker's own cloned voice. Those parts live in `companion/` and are described under "What I learned", but they aren't part of the final product. The measurements are saved in [voice-replacement-results.md](voice-replacement-results.md). The popup offers only **Bleep** (a soft tone) and **Silence**.
+**The finished, working project is the mute / soft-beep extension.** I also built and measured a much heavier experiment: replacing each swear with a clean word in the speaker's own cloned voice. Those parts live in `companion/`, but they aren't part of the final product. What I measured is saved in [voice-replacement-results.md](voice-replacement-results.md). The popup offers only **Bleep** (a soft tone) and **Silence**.
 
 ## Demo
 
