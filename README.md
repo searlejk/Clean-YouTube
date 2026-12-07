@@ -8,6 +8,12 @@ transcribes the audio locally with OpenAI's Whisper model, and bleeps or
 silences the words you choose before you hear them. Everything runs on your
 computer; no audio leaves the browser.
 
+## Demo
+
+[![Demo video: Clean Ears covering a swear with a soft beep, with no delay](docs/media/demo-osha-soft-beep.png)](docs/media/demo-osha-soft-beep.mp4)
+
+**[▶ Watch the demo (15 s, with sound)](docs/media/demo-osha-soft-beep.mp4)**. It's 10:12–10:27 of Polygon's OSHA Unraveled video, with exactly what Clean Ears played over it: the swear at 10:25 is muted and covered by the soft beep, with no delay.
+
 ## Install
 
 1. Open `chrome://extensions` in Chrome.
